@@ -2,17 +2,17 @@
 # -*- coding: utf-8 -*-
 
 """
-I.N.D.Y Leader Beta v2.1.0 — адаптивный гид по IndyCar (БЕТА-ВЕРСИЯ)
+I.N.D.Y Leader Beta v2.1.0 — тестовая версия гида по IndyCar
+Архитектура: FastAPI + Webhook + ООП
+Автор: P4/9 · Gabriella Projects
+Лицензия: GNU GPL v3.0
 
 ОСОБЕННОСТИ БЕТЫ:
-- Расширенное логирование (DEBUG уровень)
+- Расширенное логирование (DEBUG) с эмодзи и цветами
 - Тестовые команды (/test, /debug, /health)
-- Отдельная база данных (indyleader_beta.db)
-- Подробные логи каждой функции
-- Автоматический сбор метрик
-- Отладочная информация в интерфейсе
-
-Автор: P4/9 · Gabriella Projects
+- Отдельная БД (indyleader_beta.db)
+- Фидбек от пользователей (/feedback)
+- Полностью онлайн-версия
 """
 
 import os
@@ -26,8 +26,6 @@ import requests
 import random
 import re
 import time
-import threading
-import json
 from datetime import datetime, timezone
 from collections import Counter
 from typing import Optional, Dict, List, Any
@@ -40,22 +38,160 @@ from telebot.types import (
     InlineKeyboardButton as IKB
 )
 
-# ===== ПЕРЕВОДЧИК =====
 from googletrans import Translator as GoogleTranslator
 
 # ============================================
-# КАСТОМНЫЙ ЛОГГЕР
+# ДАННЫЕ (Онлайн-версия)
 # ============================================
 
-class CustomLogger:
+DRIVERS = {
+    "PAL": {"name": "Alex Palou", "team": "Chip Ganassi Racing", "number": 10, "pos": 1,
+            "image": "https://www.indycar.com/-/media/IndyCar/Drivers/IndyCar-Series/Driver-List/AlexPalou.png"},
+    "KIR": {"name": "Kyle Kirkwood", "team": "Andretti Global", "number": 27, "pos": 2,
+            "image": "https://www.indycar.com/-/media/IndyCar/Drivers/IndyCar-Series/Driver-List/KyleKirkwood.png"},
+    "MAL": {"name": "David Malukas", "team": "Team Penske", "number": 12, "pos": 3,
+            "image": "https://www.indycar.com/-/media/IndyCar/Drivers/IndyCar-Series/Driver-List/DavidMalukas.png"},
+    "LUN": {"name": "Christian Lundgaard", "team": "Arrow McLaren", "number": 7, "pos": 4,
+            "image": "https://www.indycar.com/-/media/IndyCar/Drivers/IndyCar-Series/Driver-List/ChristianLundgaard.png"},
+    "OWA": {"name": "Pato O'Ward", "team": "Arrow McLaren", "number": 5, "pos": 5,
+            "image": "https://www.indycar.com/-/media/IndyCar/Drivers/IndyCar-Series/Driver-List/PatoOWard.png"},
+    "ROS": {"name": "Felix Rosenqvist", "team": "Meyer Shank Racing", "number": 60, "pos": 6,
+            "image": "https://www.indycar.com/-/media/IndyCar/Drivers/IndyCar-Series/Driver-List/FelixRosenqvist.png"},
+    "NEW": {"name": "Josef Newgarden", "team": "Team Penske", "number": 2, "pos": 7,
+            "image": "https://www.indycar.com/-/media/IndyCar/Drivers/IndyCar-Series/Driver-List/JosefNewgarden.png"},
+    "MCL": {"name": "Scott McLaughlin", "team": "Team Penske", "number": 3, "pos": 8,
+            "image": "https://www.indycar.com/-/media/IndyCar/Drivers/IndyCar-Series/Driver-List/ScottMcLaughlin.png"},
+    "ERI": {"name": "Marcus Ericsson", "team": "Andretti Global", "number": 28, "pos": 9,
+            "image": "https://www.indycar.com/-/media/IndyCar/Drivers/IndyCar-Series/Driver-List/MarcusEricsson.png"},
+    "VEE": {"name": "Rinus VeeKay", "team": "Juncos Hollinger Racing", "number": 76, "pos": 10,
+            "image": "https://www.indycar.com/-/media/IndyCar/Drivers/IndyCar-Series/Driver-List/RinusVeeKay.png"},
+    "POW": {"name": "Will Power", "team": "Andretti Global", "number": 26, "pos": 11,
+            "image": "https://www.indycar.com/-/media/IndyCar/Drivers/IndyCar-Series/Driver-List/WillPower.png"},
+    "DIX": {"name": "Scott Dixon", "team": "Chip Ganassi Racing", "number": 9, "pos": 12,
+            "image": "https://www.indycar.com/-/media/IndyCar/Drivers/IndyCar-Series/Driver-List/ScottDixon.png"},
+    "RAH": {"name": "Graham Rahal", "team": "Rahal Letterman Lanigan Racing", "number": 15, "pos": 13,
+            "image": "https://www.indycar.com/-/media/IndyCar/Drivers/IndyCar-Series/Driver-List/GrahamRahal.png"},
+    "SIM": {"name": "Kyffin Simpson", "team": "Chip Ganassi Racing", "number": 8, "pos": 14,
+            "image": "https://www.indycar.com/-/media/IndyCar/Drivers/IndyCar-Series/Driver-List/KyffinSimpson.png"},
+    "ARM": {"name": "Marcus Armstrong", "team": "Meyer Shank Racing", "number": 66, "pos": 15,
+            "image": "https://www.indycar.com/-/media/IndyCar/Drivers/IndyCar-Series/Driver-List/MarcusArmstrong.png"},
+    "ROSS": {"name": "Alexander Rossi", "team": "Ed Carpenter Racing", "number": 20, "pos": 16,
+            "image": "https://www.indycar.com/-/media/IndyCar/Drivers/IndyCar-Series/Driver-List/AlexanderRossi.png"},
+    "FER": {"name": "Santino Ferrucci", "team": "A.J. Foyt Enterprises", "number": 14, "pos": 17,
+            "image": "https://www.indycar.com/-/media/IndyCar/Drivers/IndyCar-Series/Driver-List/SantinoFerrucci.png"},
+    "FOS": {"name": "Louis Foster", "team": "Rahal Letterman Lanigan Racing", "number": 45, "pos": 18,
+            "image": "https://www.indycar.com/-/media/IndyCar/Drivers/IndyCar-Series/Driver-List/LouisFoster.png"},
+    "SIE": {"name": "Nolan Siegel", "team": "Arrow McLaren", "number": 6, "pos": 19,
+            "image": "https://www.indycar.com/-/media/IndyCar/Drivers/IndyCar-Series/Driver-List/NolanSiegel.png"},
+    "HAU": {"name": "Dennis Hauger", "team": "Dale Coyne Racing", "number": 19, "pos": 20,
+            "image": "https://www.indycar.com/-/media/IndyCar/Drivers/IndyCar-Series/Driver-List/DennisHauger.png"},
+    "GRO": {"name": "Romain Grosjean", "team": "Dale Coyne Racing", "number": 18, "pos": 21,
+            "image": "https://www.indycar.com/-/media/IndyCar/Drivers/IndyCar-Series/Driver-List/RomainGrosjean.png"},
+    "RAS": {"name": "Christian Rasmussen", "team": "Ed Carpenter Racing", "number": 21, "pos": 22,
+            "image": "https://www.indycar.com/-/media/IndyCar/Drivers/IndyCar-Series/Driver-List/ChristianRasmussen.png"},
+    "COL": {"name": "Caio Collet", "team": "A.J. Foyt Enterprises", "number": 4, "pos": 23,
+            "image": "https://www.indycar.com/-/media/IndyCar/Drivers/IndyCar-Series/Driver-List/CaioCollet.png"},
+    "SCH": {"name": "Mick Schumacher", "team": "Rahal Letterman Lanigan Racing", "number": 47, "pos": 24,
+            "image": "https://www.indycar.com/-/media/IndyCar/Drivers/IndyCar-Series/Driver-List/MickSchumacher.png"},
+    "ROB": {"name": "Sting Ray Robb", "team": "Juncos Hollinger Racing", "number": 77, "pos": 25,
+            "image": "https://www.indycar.com/-/media/IndyCar/Drivers/IndyCar-Series/Driver-List/StingRayRobb.png"},
+    "CAS": {"name": "Helio Castroneves", "team": "Meyer Shank Racing", "number": 6, "pos": 30,
+            "image": "https://www.indycar.com/-/media/IndyCar/Drivers/IndyCar-Series/Driver-List/HelioCastroneves.png"},
+    "CAR": {"name": "Ed Carpenter", "team": "Ed Carpenter Racing", "number": 33, "pos": 31,
+            "image": "https://www.indycar.com/-/media/IndyCar/Drivers/IndyCar-Series/Driver-List/EdCarpenter.png"},
+    "ILO": {"name": "Callum Ilott", "team": "PREMA Racing", "number": 90, "pos": 32,
+            "image": "https://www.indycar.com/-/media/IndyCar/Drivers/IndyCar-Series/Driver-List/CallumIlott.png"},
+    "SHW": {"name": "Robert Shwartzman", "team": "PREMA Racing", "number": 83, "pos": 33,
+            "image": "https://www.indycar.com/-/media/IndyCar/Drivers/IndyCar-Series/Driver-List/RobertShwartzman.png"},
+    "DALY": {"name": "Conor Daly", "team": "Dreyer & Reinbold Racing", "number": 23, "pos": 26,
+            "image": "https://www.indycar.com/-/media/IndyCar/Drivers/IndyCar-Series/Driver-List/ConorDaly.png"},
+    "HARVEY": {"name": "Jack Harvey", "team": "Dreyer & Reinbold Racing", "number": 24, "pos": 28,
+            "image": "https://www.indycar.com/-/media/IndyCar/Drivers/IndyCar-Series/Driver-List/JackHarvey.png"},
+    "LEGGE": {"name": "Katherine Legge", "team": "HMD Motorsports", "number": 11, "pos": 27,
+            "image": "https://www.indycar.com/-/media/IndyCar/Drivers/IndyCar-Series/Driver-List/KatherineLegge.png"},
+    "ABEL": {"name": "Jacob Abel", "team": "Abel Motorsports", "number": 51, "pos": 29,
+            "image": "https://www.indycar.com/-/media/IndyCar/Drivers/IndyCar-Series/Driver-List/JacobAbel.png"},
+}
+
+WINNERS = [
+    {"year": 1911, "driver": "Рэй Харрун"}, {"year": 1912, "driver": "Джо Доусон"},
+    {"year": 1913, "driver": "Жюль Гу"}, {"year": 1914, "driver": "Рене Тома"},
+    {"year": 1915, "driver": "Ральф Де Пальма"}, {"year": 1916, "driver": "Дарио Реста"},
+    {"year": 1917, "driver": "гонка не проводилась из-за Первой мировой войны"},
+    {"year": 1918, "driver": "гонка не проводилась из-за Первой мировой войны"},
+    {"year": 1919, "driver": "Хауди Уилкокс"}, {"year": 1920, "driver": "Гастон Шевроле"},
+    {"year": 1921, "driver": "Томми Милтон"}, {"year": 1922, "driver": "Джимми Мерфи"},
+    {"year": 1923, "driver": "Томми Милтон"}, {"year": 1924, "driver": "Лора Л. Корум и Джо Бойер"},
+    {"year": 1925, "driver": "Пит ДеПаоло"}, {"year": 1926, "driver": "Фрэнк Локхарт"},
+    {"year": 1927, "driver": "Джордж Содерс"}, {"year": 1928, "driver": "Луис Мейер"},
+    {"year": 1929, "driver": "Рэй Кич"}, {"year": 1930, "driver": "Билли Арнольд"},
+    {"year": 1931, "driver": "Луис Шнайдер"}, {"year": 1932, "driver": "Фред Фрейм"},
+    {"year": 1933, "driver": "Луис Мейер"}, {"year": 1934, "driver": "Билл Каммингс"},
+    {"year": 1935, "driver": "Келли Петилло"}, {"year": 1936, "driver": "Луис Мейер"},
+    {"year": 1937, "driver": "Уилбур Шоу"}, {"year": 1938, "driver": "Флойд Робертс"},
+    {"year": 1939, "driver": "Уилбур Шоу"}, {"year": 1940, "driver": "Уилбур Шоу"},
+    {"year": 1941, "driver": "Флойд Дэвис и Мори Роуз"},
+    {"year": 1942, "driver": "гонка не проводилась из-за Второй мировой войны"},
+    {"year": 1943, "driver": "гонка не проводилась из-за Второй мировой войны"},
+    {"year": 1944, "driver": "гонка не проводилась из-за Второй мировой войны"},
+    {"year": 1945, "driver": "гонка не проводилась из-за Второй мировой войны"},
+    {"year": 1946, "driver": "Джордж Робсон"}, {"year": 1947, "driver": "Мори Роуз"},
+    {"year": 1948, "driver": "Мори Роуз"}, {"year": 1949, "driver": "Билл Холланд"},
+    {"year": 1950, "driver": "Джонни Парсонс"}, {"year": 1951, "driver": "Ли Уоллард"},
+    {"year": 1952, "driver": "Трой Раттман"}, {"year": 1953, "driver": "Билл Вукович"},
+    {"year": 1954, "driver": "Билл Вукович"}, {"year": 1955, "driver": "Боб Свейкерт"},
+    {"year": 1956, "driver": "Пэт Флаэрти"}, {"year": 1957, "driver": "Сэм Хэнкс"},
+    {"year": 1958, "driver": "Джимми Брайан"}, {"year": 1959, "driver": "Роджер Уорд"},
+    {"year": 1960, "driver": "Джим Ратманн"}, {"year": 1961, "driver": "Эй Джей Фойт"},
+    {"year": 1962, "driver": "Роджер Уорд"}, {"year": 1963, "driver": "Парнелли Джонс"},
+    {"year": 1964, "driver": "Эй Джей Фойт"}, {"year": 1965, "driver": "Джим Кларк"},
+    {"year": 1966, "driver": "Грэм Хилл"}, {"year": 1967, "driver": "Эй Джей Фойт"},
+    {"year": 1968, "driver": "Бобби Ансер"}, {"year": 1969, "driver": "Марио Андретти"},
+    {"year": 1970, "driver": "Эл Ансер"}, {"year": 1971, "driver": "Эл Ансер"},
+    {"year": 1972, "driver": "Марк Донохью"}, {"year": 1973, "driver": "Гордон Джонкок"},
+    {"year": 1974, "driver": "Джонни Резерфорд"}, {"year": 1975, "driver": "Бобби Ансер"},
+    {"year": 1976, "driver": "Джонни Резерфорд"}, {"year": 1977, "driver": "Эй Джей Фойт"},
+    {"year": 1978, "driver": "Эл Ансер"}, {"year": 1979, "driver": "Рик Мирс"},
+    {"year": 1980, "driver": "Джонни Резерфорд"}, {"year": 1981, "driver": "Бобби Ансер"},
+    {"year": 1982, "driver": "Гордон Джонкок"}, {"year": 1983, "driver": "Том Снева"},
+    {"year": 1984, "driver": "Рик Мирс"}, {"year": 1985, "driver": "Дэнни Салливан"},
+    {"year": 1986, "driver": "Бобби Рахал"}, {"year": 1987, "driver": "Эл Ансер"},
+    {"year": 1988, "driver": "Рик Мирс"}, {"year": 1989, "driver": "Эмерсон Фиттипальди"},
+    {"year": 1990, "driver": "Ари Луендык"}, {"year": 1991, "driver": "Рик Мирс"},
+    {"year": 1992, "driver": "Эл Ансер-младший"}, {"year": 1993, "driver": "Эмерсон Фиттипальди"},
+    {"year": 1994, "driver": "Эл Ансер-младший"}, {"year": 1995, "driver": "Жак Вильнёв"},
+    {"year": 1996, "driver": "Бадди Лазье"}, {"year": 1997, "driver": "Ари Луендык"},
+    {"year": 1998, "driver": "Эдди Чивер"}, {"year": 1999, "driver": "Кенни Брак"},
+    {"year": 2000, "driver": "Хуан Пабло Монтойя"}, {"year": 2001, "driver": "Элио Кастроневес"},
+    {"year": 2002, "driver": "Элио Кастроневес"}, {"year": 2003, "driver": "Жил де Ферран"},
+    {"year": 2004, "driver": "Бадди Райс"}, {"year": 2005, "driver": "Дэн Уэлдон"},
+    {"year": 2006, "driver": "Сэм Хорниш-младший"}, {"year": 2007, "driver": "Дарио Франкитти"},
+    {"year": 2008, "driver": "Скотт Диксон"}, {"year": 2009, "driver": "Элио Кастроневес"},
+    {"year": 2010, "driver": "Дарио Франкитти"}, {"year": 2011, "driver": "Дэн Уэлдон"},
+    {"year": 2012, "driver": "Дарио Франкитти"}, {"year": 2013, "driver": "Тони Канаан"},
+    {"year": 2014, "driver": "Райан Хантер-Рей"}, {"year": 2015, "driver": "Хуан Пабло Монтойя"},
+    {"year": 2016, "driver": "Александр Росси"}, {"year": 2017, "driver": "Такума Сато"},
+    {"year": 2018, "driver": "Уилл Пауэр"}, {"year": 2019, "driver": "Симон Пажено"},
+    {"year": 2020, "driver": "Такума Сато"}, {"year": 2021, "driver": "Элио Кастроневес"},
+    {"year": 2022, "driver": "Маркус Эриксон"}, {"year": 2023, "driver": "Джозеф Ньюгарден"},
+    {"year": 2024, "driver": "Джозеф Ньюгарден"}, {"year": 2025, "driver": "Алекс Палоу"},
+    {"year": 2026, "driver": "Феликс Розенквист"},
+]
+
+# ============================================
+# КАСТОМНЫЙ ЛОГГЕР (Особые логи)
+# ============================================
+
+class BetaLogger:
     """Кастомный логгер с эмодзи, цветами и структурой"""
     
     COLORS = {
-        'DEBUG': '\033[90m',
-        'INFO': '\033[96m',
-        'WARNING': '\033[93m',
-        'ERROR': '\033[91m',
-        'CRITICAL': '\033[41m\033[97m',
+        'DEBUG': '\033[90m',      # Серый
+        'INFO': '\033[96m',       # Голубой
+        'WARNING': '\033[93m',    # Жёлтый
+        'ERROR': '\033[91m',      # Красный
+        'CRITICAL': '\033[41m\033[97m',  # Красный фон + белый
+        'SUCCESS': '\033[92m',    # Зелёный
         'RESET': '\033[0m'
     }
     
@@ -64,7 +200,8 @@ class CustomLogger:
         'INFO': '📘',
         'WARNING': '⚠️',
         'ERROR': '❌',
-        'CRITICAL': '🔥'
+        'CRITICAL': '🔥',
+        'SUCCESS': '✅'
     }
     
     def __init__(self, name: str = "indy_beta"):
@@ -76,14 +213,18 @@ class CustomLogger:
         self.logger.setLevel(logging.DEBUG)
         self.logger.handlers.clear()
         
-        # Консоль
+        # Консоль с цветами
         console = logging.StreamHandler()
         console.setLevel(logging.DEBUG)
         console.setFormatter(self._formatter())
         self.logger.addHandler(console)
         
-        # Файл логов
-        file_handler = logging.FileHandler(f'logs/beta_{datetime.now().strftime("%Y%m%d")}.log', encoding='utf-8')
+        # Основной лог-файл
+        os.makedirs("logs", exist_ok=True)
+        file_handler = logging.FileHandler(
+            f'logs/beta_{datetime.now().strftime("%Y%m%d")}.log',
+            encoding='utf-8'
+        )
         file_handler.setLevel(logging.DEBUG)
         file_handler.setFormatter(logging.Formatter(
             '%(asctime)s - %(levelname)s - %(name)s - %(funcName)s:%(lineno)d - %(message)s'
@@ -91,19 +232,33 @@ class CustomLogger:
         self.logger.addHandler(file_handler)
         
         # Файл ошибок
-        err_handler = logging.FileHandler(f'logs/beta_errors_{datetime.now().strftime("%Y%m%d")}.log', encoding='utf-8')
+        err_handler = logging.FileHandler(
+            f'logs/beta_errors_{datetime.now().strftime("%Y%m%d")}.log',
+            encoding='utf-8'
+        )
         err_handler.setLevel(logging.ERROR)
         err_handler.setFormatter(logging.Formatter(
             '%(asctime)s - %(levelname)s - %(name)s - %(funcName)s:%(lineno)d - %(message)s'
         ))
         self.logger.addHandler(err_handler)
+        
+        # Файл с особыми событиями
+        event_handler = logging.FileHandler(
+            f'logs/beta_events_{datetime.now().strftime("%Y%m%d")}.log',
+            encoding='utf-8'
+        )
+        event_handler.setLevel(logging.INFO)
+        event_handler.setFormatter(logging.Formatter(
+            '%(asctime)s - %(message)s'
+        ))
+        self.logger.addHandler(event_handler)
     
     def _formatter(self):
         class ColoredFormatter(logging.Formatter):
             def format(self, record):
-                color = CustomLogger.COLORS.get(record.levelname, '')
-                emoji = CustomLogger.EMOJIS.get(record.levelname, '📌')
-                reset = CustomLogger.COLORS['RESET']
+                color = BetaLogger.COLORS.get(record.levelname, '')
+                emoji = BetaLogger.EMOJIS.get(record.levelname, '📌')
+                reset = BetaLogger.COLORS['RESET']
                 time_str = datetime.fromtimestamp(record.created).strftime('%Y-%m-%d %H:%M:%S')
                 ms = f"{(record.created % 1) * 1000:.0f}".zfill(3)
                 return (
@@ -129,33 +284,30 @@ class CustomLogger:
     def critical(self, msg, *args, **kwargs):
         self.logger.critical(msg, *args, **kwargs)
     
+    def success(self, msg, *args, **kwargs):
+        """Особый уровень для успешных событий"""
+        self.logger.info(f"✅ {msg}", *args, **kwargs)
+    
+    def event(self, msg, *args, **kwargs):
+        """Особый уровень для событий"""
+        self.logger.info(f"📌 {msg}", *args, **kwargs)
+    
     def exception(self, msg, *args, **kwargs):
         self.logger.exception(msg, *args, **kwargs)
 
-
-# ============================================
-# ИМПОРТ ДАННЫХ
-# ============================================
-
-from data.drivers import DRIVERS
-from data.winners import WINNERS
-
-# ============================================
-# ИНИЦИАЛИЗАЦИЯ ЛОГГЕРА
-# ============================================
-
-log = CustomLogger("indy_beta")
-log.info("🚀 INDY Leader Beta v2.1.0 запускается...")
 
 # ============================================
 # ПЕРЕМЕННЫЕ ОКРУЖЕНИЯ
 # ============================================
 
 TOKEN = os.getenv("BOT_TOKEN")
-WEBHOOK_URL = os.getenv("WEBHOOK_URL", "http://localhost:8000")
+WEBHOOK_URL = os.getenv("WEBHOOK_URL", "https://turbo-train-2b9d.onrender.com")
 WEBHOOK_PATH = "/webhook"
 PORT = int(os.getenv("PORT", 8000))
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+
+log = BetaLogger("indy_beta")
+log.success("🚀 INDY Leader Beta v2.1.0 запускается...")
 
 if not TOKEN:
     log.critical("❌ BOT_TOKEN не задан")
@@ -165,13 +317,13 @@ ADMIN_IDS = [int(x.strip()) for x in os.getenv("ADMIN_IDS", "7025868617,79460326
 log.info(f"✅ Админы: {ADMIN_IDS}")
 
 # ============================================
-# БАЗА ДАННЫХ (БЕТА-ВЕРСИЯ)
+# БАЗА ДАННЫХ (БЕТА)
 # ============================================
 
 class Database:
     def __init__(self, path: str = 'indyleader_beta.db'):
         self.path = path
-        log.debug(f"Инициализация БД: {path}")
+        log.debug(f"📂 Инициализация БД: {path}")
         self._init()
 
     def _init(self):
@@ -235,7 +387,7 @@ class Database:
         c.execute('PRAGMA journal_mode=WAL')
         conn.commit()
         conn.close()
-        log.debug("✅ БД инициализирована")
+        log.success("✅ БД инициализирована")
 
     def add_user(self, uid: int, username: str, first_name: str):
         conn = sqlite3.connect(self.path)
@@ -267,6 +419,7 @@ class Database:
         ''', (cmd, uid, datetime.now().isoformat(), duration, error))
         conn.commit()
         conn.close()
+        log.debug(f"📝 Команда {cmd} от {uid} за {duration}мс")
 
     def get_user_level(self, uid: int) -> str:
         conn = sqlite3.connect(self.path)
@@ -282,15 +435,13 @@ class Database:
         c.execute('UPDATE users SET level = ? WHERE user_id = ?', (level, uid))
         conn.commit()
         conn.close()
-        log.debug(f"🔄 Уровень пользователя {uid} изменён на {level}")
+        log.event(f"🔄 Уровень {uid} → {level}")
 
     def get_all_users(self) -> list:
         conn = sqlite3.connect(self.path)
         c = conn.cursor()
         c.execute('SELECT user_id FROM users')
-        users = [row[0] for row in c.fetchall()]
-        conn.close()
-        return users
+        return [row[0] for row in c.fetchall()]
 
     def get_active_users(self, days: int = 7) -> list:
         cutoff = (datetime.now() - timezone.timedelta(days=days)).isoformat()
@@ -302,9 +453,7 @@ class Database:
             GROUP BY user_id
             HAVING COUNT(*) > 1
         ''', (cutoff,))
-        users = [row[0] for row in c.fetchall()]
-        conn.close()
-        return users
+        return [row[0] for row in c.fetchall()]
 
     def get_stats(self) -> Dict:
         conn = sqlite3.connect(self.path)
@@ -314,25 +463,21 @@ class Database:
         c.execute('SELECT COUNT(*) FROM stats')
         commands = c.fetchone()[0]
         c.execute('SELECT AVG(duration) FROM stats WHERE duration > 0')
-        avg_duration = c.fetchone()[0] or 0
+        avg = c.fetchone()[0] or 0
         conn.close()
-        return {'users': users, 'commands': commands, 'avg_duration': round(avg_duration, 2)}
+        return {'users': users, 'commands': commands, 'avg_duration': round(avg, 2)}
 
     def get_command_stats(self) -> list:
         conn = sqlite3.connect(self.path)
         c = conn.cursor()
         c.execute('SELECT command, COUNT(*) FROM stats GROUP BY command ORDER BY COUNT(*) DESC')
-        rows = c.fetchall()
-        conn.close()
-        return rows
+        return c.fetchall()
 
     def get_users_list(self) -> list:
         conn = sqlite3.connect(self.path)
         c = conn.cursor()
         c.execute('SELECT user_id, username, first_name, level, total_commands, last_seen FROM users ORDER BY last_seen DESC')
-        rows = c.fetchall()
-        conn.close()
-        return rows
+        return c.fetchall()
 
     def set_state(self, uid: int, state: str, data: str = None):
         conn = sqlite3.connect(self.path)
@@ -343,6 +488,7 @@ class Database:
         ''', (uid, state, data, datetime.now().isoformat()))
         conn.commit()
         conn.close()
+        log.debug(f"📌 Состояние {uid} → {state}")
 
     def get_state(self, uid: int) -> tuple:
         conn = sqlite3.connect(self.path)
@@ -369,6 +515,7 @@ class Database:
         conn.commit()
         ticket_id = c.lastrowid
         conn.close()
+        log.event(f"🎫 Заявка #{ticket_id} от {uid}")
         return ticket_id
 
     def get_open_tickets(self) -> list:
@@ -379,9 +526,7 @@ class Database:
             FROM tickets WHERE status = 'open'
             ORDER BY created_at DESC
         ''')
-        rows = c.fetchall()
-        conn.close()
-        return rows
+        return c.fetchall()
 
     def close_ticket(self, ticket_id: int):
         conn = sqlite3.connect(self.path)
@@ -389,6 +534,7 @@ class Database:
         c.execute('UPDATE tickets SET status = "closed" WHERE id = ?', (ticket_id,))
         conn.commit()
         conn.close()
+        log.event(f"🎫 Заявка #{ticket_id} закрыта")
 
     def add_feedback(self, uid: int, message: str):
         conn = sqlite3.connect(self.path)
@@ -399,6 +545,7 @@ class Database:
         ''', (uid, message, datetime.now().isoformat()))
         conn.commit()
         conn.close()
+        log.event(f"📝 Фидбек от {uid}")
 
     def get_feedback(self, limit: int = 50) -> list:
         conn = sqlite3.connect(self.path)
@@ -407,9 +554,7 @@ class Database:
             SELECT id, user_id, message, timestamp, resolved
             FROM beta_feedback ORDER BY timestamp DESC LIMIT ?
         ''', (limit,))
-        rows = c.fetchall()
-        conn.close()
-        return rows
+        return c.fetchall()
 
 
 # ============================================
@@ -419,67 +564,36 @@ class Database:
 class Translator:
     def __init__(self):
         self.translator = GoogleTranslator()
-        log.info("✅ Переводчик Google инициализирован")
+        log.success("✅ Переводчик Google инициализирован")
 
     def translate(self, text: str, dest: str = 'ru') -> str:
         if not text:
             return text
         try:
-            start = time.time()
             result = self.translator.translate(text, dest=dest)
-            duration = round((time.time() - start) * 1000, 2)
-            log.debug(f"🔄 Перевод: {duration}мс")
+            log.debug(f"🔄 Перевод: {result.text[:50]}...")
             return result.text
         except Exception as e:
-            log.exception(f"Ошибка перевода: {e}")
+            log.error(f"Translation error: {e}")
             return text
 
 
 # ============================================
-# AI (НИКО)
+# НИКО (AI)
 # ============================================
 
 class NicoAI:
     def __init__(self, api_key: str = None):
         self.api_key = api_key or GROQ_API_KEY
-        log.info("🧠 Нико инициализирован")
+        log.debug("🧠 Нико инициализирован")
 
     def ask(self, question: str) -> str:
         if not self.api_key:
-            log.warning("⚠️ Нико не настроен (нет API-ключа)")
-            return "⚠️ Нико не настроен (нет API-ключа)"
-
-        start = time.time()
-        knowledge = ""
-        try:
-            with open("data/knowledge.txt", "r", encoding="utf-8") as f:
-                knowledge = f.read()[:2000]
-        except:
-            pass
-
-        system_prompt = f"""
-Ты — Нико, живой эксперт по IndyCar.
-Ты фанат гонок, знаешь всё о пилотах, командах, трассах и истории.
-Твоя задача — отвечать на вопросы про IndyCar как человек, а не как робот.
-
-Правила:
-1. Отвечай на русском языке.
-2. Будь дерзким, но по делу.
-3. Если не знаешь — скажи честно.
-4. Используй факты, когда они есть.
-5. Говори как реальный фанат, с эмоциями.
-
-Ты знаешь:
-- Всех действующих пилотов IndyCar и их команды
-- Победителей Indy 500 с 1911 года
-- Основные трассы календаря
-- Историю серии
-
-ВАЖНО: Используй информацию из базы знаний, если она есть:
-{knowledge}
-"""
+            log.warning("⚠️ Нико не настроен")
+            return "⚠️ Нико не настроен"
 
         try:
+            start = time.time()
             resp = requests.post(
                 "https://api.groq.com/openai/v1/chat/completions",
                 headers={
@@ -489,7 +603,7 @@ class NicoAI:
                 json={
                     "model": "llama-3.3-70b-versatile",
                     "messages": [
-                        {"role": "system", "content": system_prompt},
+                        {"role": "system", "content": "Ты — Нико, эксперт по IndyCar. Отвечай на русском, дерзко и по делу."},
                         {"role": "user", "content": question}
                     ],
                     "temperature": 0.7,
@@ -497,23 +611,14 @@ class NicoAI:
                 },
                 timeout=30
             )
-
             duration = round((time.time() - start) * 1000, 2)
-            log.debug(f"🧠 Нико ответил за {duration}мс")
-
-            if resp.status_code != 200:
-                error = resp.json().get('error', {}).get('message', 'Неизвестная ошибка')
-                log.error(f"Groq API ошибка {resp.status_code}: {error}")
-                return f"⚠️ Groq API ошибка {resp.status_code}: {error}"
-
-            data = resp.json()
-            return data["choices"][0]["message"]["content"]
-
-        except requests.exceptions.Timeout:
-            log.warning("⏰ Нико таймаут")
-            return "⏰ Нико слишком долго думал. Попробуй еще раз."
+            if resp.status_code == 200:
+                log.debug(f"🧠 Нико ответил за {duration}мс")
+                return resp.json()["choices"][0]["message"]["content"]
+            log.error(f"Groq API ошибка {resp.status_code}")
+            return f"⚠️ Ошибка API: {resp.status_code}"
         except Exception as e:
-            log.exception(f"AI error: {e}")
+            log.error(f"AI error: {e}")
             return f"⚠️ Ошибка: {e}"
 
 
@@ -530,12 +635,11 @@ class NewsParser:
 
     def __init__(self):
         self.translator = Translator()
-        log.info("📰 Парсер новостей инициализирован")
+        log.debug("📰 Парсер новостей инициализирован")
 
     async def fetch_all(self) -> list:
         start = time.time()
         all_news = []
-
         for name, url in self.SOURCES.items():
             if name == 'espn':
                 continue
@@ -550,7 +654,6 @@ class NewsParser:
                     })
             except Exception as e:
                 log.warning(f"RSS ошибка {name}: {e}")
-                continue
 
         try:
             async with aiohttp.ClientSession() as session:
@@ -567,7 +670,7 @@ class NewsParser:
             log.warning(f"ESPN ошибка: {e}")
 
         duration = round((time.time() - start) * 1000, 2)
-        log.debug(f"📰 Новости собраны за {duration}мс, найдено {len(all_news)} статей")
+        log.debug(f"📰 Новости собраны за {duration}мс, {len(all_news)} статей")
         return all_news
 
     def fetch_sync(self) -> list:
@@ -586,13 +689,13 @@ class NewsParser:
                     'source': article['source']
                 })
             except Exception as e:
-                log.warning(f"Ошибка перевода новости: {e}")
+                log.warning(f"Ошибка перевода: {e}")
                 translated.append(article)
         return translated
 
 
 # ============================================
-# ТОП-5 ЧЕМПИОНАТА
+# ТОП-5
 # ============================================
 
 class StandingsFetcher:
@@ -603,7 +706,6 @@ class StandingsFetcher:
             url = "https://site.api.espn.com/apis/site/v2/sports/racing/irl/standings"
             resp = requests.get(url, timeout=10)
             data = resp.json()
-
             top5 = []
             for entry in data.get('standings', [{}])[0].get('entries', [])[:5]:
                 top5.append({
@@ -619,67 +721,61 @@ class StandingsFetcher:
 
 
 # ============================================
-# РАСПИСАНИЕ (С КЕШИРОВАНИЕМ)
+# РАСПИСАНИЕ
 # ============================================
 
 SCHEDULE_CACHE = {'data': None, 'timestamp': None}
-FALLBACK_SCHEDULE = [
-    {"date": "01.03", "label": "Grand Prix of St. Petersburg"},
-    {"date": "07.03", "label": "Grand Prix of Phoenix"},
-    {"date": "15.03", "label": "Grand Prix of Arlington"},
-    {"date": "29.03", "label": "Grand Prix of Alabama"},
-    {"date": "20.04", "label": "Grand Prix of Long Beach"},
-    {"date": "09.05", "label": "Grand Prix of Indianapolis (Road Course)"},
-    {"date": "24.05", "label": "Indianapolis 500"},
-    {"date": "31.05", "label": "Grand Prix of Detroit"},
-    {"date": "08.06", "label": "Grand Prix of Illinois"},
-]
 
-def get_schedule() -> List[Dict]:
-    global SCHEDULE_CACHE
-    
+def get_schedule() -> list:
     if SCHEDULE_CACHE['data'] and SCHEDULE_CACHE['timestamp']:
-        age = (datetime.now() - SCHEDULE_CACHE['timestamp']).total_seconds()
+        age = (datetime.now() - SCHEDULE_CACHE['timestamp']).seconds
         if age < 3600:
-            log.debug(f"📅 Расписание из кеша (возраст: {age/60:.1f}мин)")
+            log.debug(f"📅 Расписание из кеша ({age//60}мин)")
             return SCHEDULE_CACHE['data']
-    
+
     try:
         start = time.time()
         url = "https://site.api.espn.com/apis/site/v2/sports/racing/irl/scoreboard?seasontype=2&level=3"
         resp = requests.get(url, timeout=10)
         data = resp.json()
-        
         calendar = data.get('leagues', [{}])[0].get('calendar', [])
         now = datetime.now(timezone.utc)
-        future_races = []
-        
+        future = []
         for event in calendar:
             start_date = event.get('startDate', '')
             if not start_date:
                 continue
             try:
-                clean_date = start_date.replace('Z', '+00:00')
-                event_date = datetime.fromisoformat(clean_date)
-                if event_date > now:
-                    future_races.append({
+                date = datetime.fromisoformat(start_date.replace('Z', '+00:00'))
+                if date > now:
+                    future.append({
                         'label': event.get('label', 'Неизвестная гонка'),
-                        'date': event_date.strftime('%d.%m.%Y')
+                        'date': date.strftime('%d.%m.%Y')
                     })
             except:
                 continue
-        
-        if future_races:
-            SCHEDULE_CACHE['data'] = future_races[:10]
+        if future:
+            SCHEDULE_CACHE['data'] = future[:10]
             SCHEDULE_CACHE['timestamp'] = datetime.now()
             duration = round((time.time() - start) * 1000, 2)
-            log.debug(f"📅 Расписание обновлено за {duration}мс, {len(future_races)} гонок")
-            return SCHEDULE_CACHE['data']
+            log.debug(f"📅 Расписание обновлено за {duration}мс, {len(future)} гонок")
+            return future[:10]
     except Exception as e:
         log.warning(f"Ошибка загрузки расписания: {e}")
-    
-    log.warning("⚠️ Использую fallback-расписание")
-    return FALLBACK_SCHEDULE
+
+    # Fallback
+    log.warning("⚠️ Использую статическое расписание")
+    return [
+        {"date": "01.03", "label": "Grand Prix of St. Petersburg"},
+        {"date": "07.03", "label": "Grand Prix of Phoenix"},
+        {"date": "15.03", "label": "Grand Prix of Arlington"},
+        {"date": "29.03", "label": "Grand Prix of Alabama"},
+        {"date": "20.04", "label": "Grand Prix of Long Beach"},
+        {"date": "09.05", "label": "Grand Prix of Indianapolis (Road Course)"},
+        {"date": "24.05", "label": "Indianapolis 500"},
+        {"date": "31.05", "label": "Grand Prix of Detroit"},
+        {"date": "08.06", "label": "Grand Prix of Illinois"},
+    ]
 
 
 # ============================================
@@ -689,8 +785,8 @@ def get_schedule() -> List[Dict]:
 def escape_markdown(text: str) -> str:
     if not text:
         return text
-    escape_chars = r'_*[]()~`>#+-=|{}.!'
-    return re.sub(f'([{re.escape(escape_chars)}])', r'\\\1', text)
+    chars = r'_*[]()~`>#+-=|{}.!'
+    return re.sub(f'([{re.escape(chars)}])', r'\\\1', text)
 
 
 def find_driver(query: str) -> Optional[Dict]:
@@ -711,30 +807,27 @@ def find_driver(query: str) -> Optional[Dict]:
 
 class IndyBot:
     def __init__(self, token: str):
-        log.info("🏗️ Создание бота...")
+        log.debug("🏗️ Создание бота...")
         self.bot = telebot.TeleBot(token, threaded=False)
         self.db = Database()
         self.ai = NicoAI()
         self.news_parser = NewsParser()
         self.admin_ids = ADMIN_IDS
         self.start_time = datetime.now()
-        self.commands_count = 0
-        self.errors_count = 0
+        log.success("✅ Бот инициализирован")
 
         self._register_handlers()
-        log.info("✅ INDY Leader Beta v2.1.0 готов к работе!")
+        log.success("✅ Все хендлеры зарегистрированы")
 
     def _register_handlers(self):
-        log.debug("📋 Регистрация хендлеров...")
-        
-        # Основные команды
+        # Основные
         self.bot.message_handler(commands=['start'])(self.cmd_start)
         self.bot.message_handler(commands=['help'])(self.cmd_help)
         self.bot.message_handler(commands=['switch'])(self.cmd_switch)
         self.bot.message_handler(commands=['admin'])(self.cmd_admin)
         self.bot.message_handler(commands=['ticket'])(self.cmd_ticket)
-        
-        # Бета-команды (только для беты)
+
+        # Бета-команды
         self.bot.message_handler(commands=['test'])(self.cmd_test)
         self.bot.message_handler(commands=['debug'])(self.cmd_debug)
         self.bot.message_handler(commands=['health'])(self.cmd_health)
@@ -742,8 +835,6 @@ class IndyBot:
 
         self.bot.callback_query_handler(func=lambda c: True)(self._handle_callback)
         self.bot.message_handler(func=lambda m: True)(self._handle_text)
-        
-        log.debug("✅ Все хендлеры зарегистрированы")
 
     # ============================================
     # КОМАНДЫ
@@ -754,51 +845,43 @@ class IndyBot:
         uid = m.from_user.id
         name = m.from_user.first_name or 'Пользователь'
         username = m.from_user.username or 'без_юзернейма'
-
-        log.info(f"👤 Старт бота: {uid} (@{username})")
+        
+        log.event(f"👤 Старт: {uid} (@{username})")
         self.db.add_user(uid, username, name)
         level = self.db.get_user_level(uid)
 
         if level in ['novice', 'pro']:
-            level_name = '🟢 Новичок' if level == 'novice' else '🔴 Продвинутый'
+            lvl_name = '🟢 Новичок' if level == 'novice' else '🔴 Продвинутый'
             markup = IKM(row_width=1)
             markup.add(IKB("🔄 Сменить уровень", callback_data="switch_level"))
             markup.add(IKB("🔙 В меню", callback_data="menu"))
-
             self.bot.send_message(
                 m.chat.id,
                 f"🏁 **С возвращением, {name}!**\n\n"
-                f"Твой уровень: **{level_name}**\n"
-                f"Бета-версия: обновления каждый день\n\n"
-                f"/switch — сменить уровень\n"
-                f"/feedback — сообщить о баге",
+                f"Твой уровень: **{lvl_name}**\n"
+                f"⚠️ Бета-версия — возможны баги!\n"
+                f"/feedback — сообщить о проблеме",
                 reply_markup=markup,
                 parse_mode="Markdown"
             )
-            duration = round((time.time() - start_time) * 1000, 2)
-            self.db.log_command(uid, 'start', duration)
+            self.db.log_command(uid, 'start', round((time.time() - start_time) * 1000, 2))
             return
 
         markup = IKM(row_width=2)
         markup.add(
-            IKB("🟢 Новичок (обучение)", callback_data="level_novice"),
-            IKB("🔴 Продвинутый (все данные)", callback_data="level_pro")
+            IKB("🟢 Новичок", callback_data="level_novice"),
+            IKB("🔴 Продвинутый", callback_data="level_pro")
         )
-
         self.bot.send_message(
             m.chat.id,
             f"👋 **Привет, {name}!**\n\n"
-            f"Я — INDY Leader Beta, тестовая версия гида по IndyCar.\n\n"
-            f"**Выбери режим:**\n"
-            f"🟢 **Новичок** — пошаговое обучение\n"
-            f"🔴 **Продвинутый** — все данные\n\n"
-            f"⚠️ Это бета-версия, возможны баги!\n"
+            f"Я — INDY Leader Beta.\n\n"
+            f"⚠️ Это тестовая версия, возможны баги!\n"
             f"Сообщай о проблемах: /feedback",
             reply_markup=markup,
             parse_mode="Markdown"
         )
-        duration = round((time.time() - start_time) * 1000, 2)
-        self.db.log_command(uid, 'start', duration)
+        self.db.log_command(uid, 'start', round((time.time() - start_time) * 1000, 2))
 
     def cmd_help(self, m: Message):
         self.bot.send_message(
@@ -806,43 +889,37 @@ class IndyBot:
             "🤖 **INDY Leader Beta — справка**\n\n"
             "/start — главное меню\n"
             "/switch — сменить уровень\n"
-            "/admin — админ-панель\n"
-            "/ticket — заявка в техподдержку\n\n"
-            "**Бета-команды:**\n"
+            "/admin — админка\n"
+            "/ticket — заявка в ТП\n\n"
+            "🐛 **Бета-команды:**\n"
             "/test — тестовая панель\n"
-            "/debug — отладочная информация\n"
-            "/health — статус бота\n"
-            "/feedback — сообщить о баге\n\n"
-            "Все остальные функции — через кнопки в меню.",
+            "/debug — отладка\n"
+            "/health — статус\n"
+            "/feedback — сообщить о баге",
             parse_mode="Markdown"
         )
 
     def cmd_switch(self, m: Message):
         uid = m.from_user.id
-        current = self.db.get_user_level(uid)
-        cur_name = '🟢 Новичок (обучение)' if current == 'novice' else '🔴 Продвинутый (все данные)'
-
+        cur = self.db.get_user_level(uid)
+        cur_name = '🟢 Новичок' if cur == 'novice' else '🔴 Продвинутый'
         markup = IKM(row_width=2)
         markup.add(
-            IKB("🟢 Новичок (обучение)", callback_data="level_novice"),
-            IKB("🔴 Продвинутый (все данные)", callback_data="level_pro")
+            IKB("🟢 Новичок", callback_data="level_novice"),
+            IKB("🔴 Продвинутый", callback_data="level_pro")
         )
         markup.add(IKB("🔙 Назад", callback_data="menu"))
-
         self.bot.send_message(
             m.chat.id,
-            f"⚙️ **Смена уровня**\n\n"
-            f"Текущий: **{cur_name}**\n\n"
-            f"Выбери новый:",
+            f"⚙️ **Смена уровня**\n\nТекущий: **{cur_name}**",
             reply_markup=markup,
             parse_mode="Markdown"
         )
 
     def cmd_admin(self, m: Message):
         if m.from_user.id not in self.admin_ids:
-            self.bot.reply_to(m, "⛔ У вас нет доступа к админ-панели")
+            self.bot.reply_to(m, "⛔ Нет доступа")
             return
-
         markup = IKM(row_width=2)
         markup.add(
             IKB("📊 Статистика", callback_data="admin_stats"),
@@ -853,17 +930,12 @@ class IndyBot:
             IKB("🎫 Заявки", callback_data="admin_tickets")
         )
         markup.add(
-            IKB("📨 Рассылка", callback_data="admin_broadcast"),
-            IKB("🔄 Обновить базу", callback_data="admin_update_db")
-        )
-        markup.add(
-            IKB("📝 Фикбэк", callback_data="admin_feedback"),
+            IKB("📝 Фидбек", callback_data="admin_feedback"),
             IKB("🔙 Выйти", callback_data="menu")
         )
-
         self.bot.send_message(
             m.chat.id,
-            "🔐 **Админ-панель (BETA)**\n\nВыберите действие:",
+            "🔐 **Админ-панель (BETA)**",
             reply_markup=markup,
             parse_mode="Markdown"
         )
@@ -871,117 +943,69 @@ class IndyBot:
     def cmd_ticket(self, m: Message):
         self.bot.send_message(
             m.chat.id,
-            "🎫 **Техническая поддержка**\n\n"
-            "Опиши свою проблему в одном сообщении.\n"
-            "Формат: проблема | контакт (например: @username или почта)"
+            "🎫 **Техподдержка**\n\nОпиши проблему:",
+            parse_mode="Markdown"
         )
         self.db.set_state(m.from_user.id, "waiting_ticket")
 
-    # ============================================
-    # БЕТА-КОМАНДЫ
-    # ============================================
+    # ===== БЕТА-КОМАНДЫ =====
 
     def cmd_test(self, m: Message):
-        """Тестовая панель — только для беты"""
         if m.from_user.id not in self.admin_ids:
-            self.bot.reply_to(m, "⛔ Только для админов")
             return
-
         stats = self.db.get_stats()
         uptime = str(datetime.now() - self.start_time).split('.')[0]
-        
         try:
             webhook = self.bot.get_webhook_info()
-            webhook_status = f"✅ {webhook.url}" if webhook.url else "❌ Не установлен"
+            wh_status = f"✅ {webhook.url}" if webhook.url else "❌ Не установлен"
         except:
-            webhook_status = "❌ Ошибка"
-
+            wh_status = "❌ Ошибка"
         text = f"""
 🧪 **Тестовая панель BETA**
 
-**Статистика:**
 👤 Пользователей: {stats['users']}
 📝 Команд: {stats['commands']}
 ⏱️ Среднее время: {stats['avg_duration']}мс
-
-**Бот:**
 ⏰ Аптайм: {uptime}
-📊 Команд: {self.commands_count}
-❌ Ошибок: {self.errors_count}
-
-**Вебхук:**
-{webhook_status}
-
-**Окружение:** BETA
-**Версия:** v2.1.0-beta
-        """
+🌐 Вебхук: {wh_status}
+📦 Версия: v2.1.0-beta
+"""
         self.bot.send_message(m.chat.id, text, parse_mode="Markdown")
 
     def cmd_debug(self, m: Message):
-        """Отладочная информация — только для беты"""
         if m.from_user.id not in self.admin_ids:
-            self.bot.reply_to(m, "⛔ Только для админов")
             return
-
-        try:
-            import sys
-            text = f"""
-🐛 **Отладочная информация**
-
-**Python:** {sys.version}
-**Библиотеки:**
-• telebot: {telebot.__version__ if hasattr(telebot, '__version__') else 'unknown'}
-• requests: {requests.__version__}
-
-**Переменные окружения:**
-• WEBHOOK_URL: {os.getenv('WEBHOOK_URL', 'не задан')}
-• PORT: {os.getenv('PORT', 'не задан')}
-• BOT_TOKEN: {'✅' if os.getenv('BOT_TOKEN') else '❌'}
-• GROQ_API_KEY: {'✅' if os.getenv('GROQ_API_KEY') else '❌'}
-
-**База данных:** {self.db.path}
-**Кол-во пилотов:** {len(DRIVERS)}
-**Кол-во победителей:** {len(WINNERS)}
-            """
-            self.bot.send_message(m.chat.id, text, parse_mode="Markdown")
-        except Exception as e:
-            log.exception(f"Debug error: {e}")
-            self.bot.reply_to(m, f"❌ Ошибка: {e}")
-
-    def cmd_health(self, m: Message):
-        """Health check — статус бота"""
-        try:
-            self.bot.get_me()
-            status = "✅ Бот жив и отвечает"
-        except:
-            status = "❌ Бот не отвечает"
-
-        try:
-            webhook = self.bot.get_webhook_info()
-            webhook_status = f"✅ {webhook.url}" if webhook.url else "❌ Не установлен"
-            pending = webhook.pending_update_count
-        except:
-            webhook_status = "❌ Ошибка"
-            pending = 0
-
+        import sys
         text = f"""
-❤️ **Health Check**
+🐛 **Отладка**
 
-**Бот:** {status}
-**Вебхук:** {webhook_status}
-**Ожидает обновлений:** {pending}
-**Аптайм:** {str(datetime.now() - self.start_time).split('.')[0]}
-        """
+Python: {sys.version}
+Пилоты: {len(DRIVERS)}
+Победители: {len(WINNERS)}
+БД: {self.db.path}
+Токен: {'✅' if TOKEN else '❌'}
+Groq: {'✅' if GROQ_API_KEY else '❌'}
+"""
         self.bot.send_message(m.chat.id, text, parse_mode="Markdown")
 
-    def cmd_feedback(self, m: Message):
-        """Отправить фидбек о баге"""
+    def cmd_health(self, m: Message):
+        try:
+            self.bot.get_me()
+            status = "✅ Жив"
+        except:
+            status = "❌ Мёртв"
+        uptime = str(datetime.now() - self.start_time).split('.')[0]
         self.bot.send_message(
             m.chat.id,
-            "📝 **Сообщить о баге**\n\n"
-            "Опиши проблему в одном сообщении.\n"
-            "Что работало не так? Что ожидал увидеть?\n\n"
-            "Спасибо за помощь в тестировании! 🙏"
+            f"❤️ **Health Check**\n\nБот: {status}\nАптайм: {uptime}",
+            parse_mode="Markdown"
+        )
+
+    def cmd_feedback(self, m: Message):
+        self.bot.send_message(
+            m.chat.id,
+            "📝 **Сообщить о баге**\n\nОпиши проблему одним сообщением.",
+            parse_mode="Markdown"
         )
         self.db.set_state(m.from_user.id, "waiting_feedback")
 
@@ -990,9 +1014,7 @@ class IndyBot:
     # ============================================
 
     def _handle_callback(self, call: CallbackQuery):
-        start_time = time.time()
         self.bot.answer_callback_query(call.id)
-        
         data = call.data
         uid = call.from_user.id
         chat_id = call.message.chat.id
@@ -1000,38 +1022,30 @@ class IndyBot:
 
         log.debug(f"📌 Callback: {data} от {uid}")
 
-        # ===== ВЫБОР УРОВНЯ =====
         if data == "level_novice":
             self.db.set_user_level(uid, 'novice')
-            self._delete_and_send(chat_id, msg_id, "🟢 **Режим: Новичок**\n\nЯ буду объяснять всё простым языком.", self._main_menu(uid))
-            self.db.log_command(uid, 'level_novice', round((time.time() - start_time) * 1000, 2))
+            self._delete_and_send(chat_id, msg_id, "🟢 **Режим: Новичок**", self._main_menu(uid))
             return
 
         if data == "level_pro":
             self.db.set_user_level(uid, 'pro')
-            self._delete_and_send(chat_id, msg_id, "🔴 **Режим: Продвинутый**\n\nЯ буду показывать максимум данных.", self._main_menu(uid))
-            self.db.log_command(uid, 'level_pro', round((time.time() - start_time) * 1000, 2))
+            self._delete_and_send(chat_id, msg_id, "🔴 **Режим: Продвинутый**", self._main_menu(uid))
             return
 
-        # ===== СМЕНА УРОВНЯ =====
         if data == "switch_level":
             self.cmd_switch(call.message)
             return
 
-        # ===== ГЛАВНОЕ МЕНЮ =====
         if data == "menu":
             self._delete_and_send(chat_id, msg_id, "🏁 **Главное меню**", self._main_menu(uid))
             return
 
-        # ===== АДМИНКА =====
         if data.startswith("admin_"):
             if uid not in self.admin_ids:
-                self.bot.answer_callback_query(call.id, "Нет доступа")
                 return
             self._handle_admin(call)
             return
 
-        # ===== ПИЛОТЫ =====
         if data == "drivers_list":
             self._delete_and_send(chat_id, msg_id, "🏎️ **Выбери пилота**", self._drivers_menu())
             return
@@ -1046,49 +1060,42 @@ class IndyBot:
             driver = DRIVERS.get(code)
             if driver:
                 self._delete_and_send_driver(chat_id, msg_id, driver)
-            else:
-                self.bot.answer_callback_query(call.id, "Пилот не найден")
             return
 
-        # ===== КАЛЕНДАРЬ =====
         if data == "schedule_top":
-            self._delete_and_send(chat_id, msg_id, "⏳ Загружаю календарь...", None)
-            self._show_schedule_and_top(chat_id)
+            self._delete_and_send(chat_id, msg_id, "⏳ Загружаю...", None)
+            self._show_schedule(chat_id)
             return
 
-        # ===== INDY 500 =====
         if data == "indy500_menu":
             markup = IKM(row_width=2)
             markup.add(
                 IKB("📅 По году", callback_data="winner_prompt"),
-                IKB("🏆 Топ-10 победителей", callback_data="top_winners")
+                IKB("🏆 Топ-10", callback_data="top_winners")
             )
             markup.add(IKB("🔙 Назад", callback_data="menu"))
-            self._delete_and_send(chat_id, msg_id, "🏆 **Indy 500**\n\nЧто хочешь узнать?", markup)
+            self._delete_and_send(chat_id, msg_id, "🏆 **Indy 500**", markup)
             return
 
         if data == "top_winners":
-            self._delete_and_send(chat_id, msg_id, "🏆 **10 величайших победителей**\n\n" + self._get_top_winners_text(), self._indy500_back())
+            self._delete_and_send(chat_id, msg_id, "🏆 **Топ-10**\n\n" + self._get_top_winners(), self._indy500_back())
             return
 
         if data == "winner_prompt":
             self.db.set_state(uid, "waiting_year")
-            self._delete_and_send(chat_id, msg_id, "📅 **Введи год** (например, 2023):", IKM().add(IKB("🔙 Назад", callback_data="indy500_menu")))
+            self._delete_and_send(chat_id, msg_id, "📅 **Введи год**:", IKM().add(IKB("🔙 Назад", callback_data="indy500_menu")))
             return
 
-        # ===== НОВОСТИ =====
         if data == "news":
-            self._delete_and_send(chat_id, msg_id, "📰 Собираю новости...", None)
+            self._delete_and_send(chat_id, msg_id, "📰 Собираю...", None)
             self._show_news(chat_id)
             return
 
-        # ===== НИКО =====
         if data == "ask_nico":
             self.db.set_state(uid, "waiting_nico")
-            self._delete_and_send(chat_id, msg_id, "🧠 **Нико**\n\nНапиши свой вопрос про IndyCar:", IKM().add(IKB("🔙 Назад", callback_data="menu")))
+            self._delete_and_send(chat_id, msg_id, "🧠 **Нико**\n\nНапиши вопрос:", IKM().add(IKB("🔙 Назад", callback_data="menu")))
             return
 
-        # ===== ГАЙД =====
         if data == "guide_intro":
             markup = IKM(row_width=2)
             markup.add(
@@ -1096,127 +1103,56 @@ class IndyBot:
                 IKB("🏁 Трассы", callback_data="guide_tracks")
             )
             markup.add(IKB("🔙 Назад", callback_data="menu"))
-            text = (
-                "📖 **Что такое IndyCar?**\n\n"
-                "IndyCar — американская серия гонок на открытых колесах.\n\n"
-                "**Особенности:**\n"
-                "🏁 Овальные трассы (США)\n"
-                "🚗 Болиды до 700 л.с.\n"
-                "🏆 Indy 500 — главная гонка\n"
-                "🌍 Пилоты из 10+ стран\n\n"
-                "**Как устроен чемпионат:**\n"
-                "• 17 этапов\n"
-                "• 7 типов трасс\n"
-                "• Очки топ-10\n"
-                "• Победитель по итогам сезона"
-            )
-            self._delete_and_send(chat_id, msg_id, text, markup)
+            self._delete_and_send(chat_id, msg_id, "📖 **Что такое IndyCar?**\n\nАмериканская серия гонок на открытых колесах. 🏁", markup)
             return
 
         if data == "guide_rules":
-            text = (
-                "📋 **Правила IndyCar**\n\n"
-                "**Очки:**\n"
-                "1 место — 50\n"
-                "2 место — 40\n"
-                "3 место — 35\n"
-                "...\n"
-                "10 место — 10\n"
-                "+1 за поул\n"
-                "+1 за быстрый круг\n\n"
-                "**Штрафы:**\n"
-                "• Превышение на пит-лейн\n"
-                "• Блокировка\n"
-                "• Нарушение флагов"
-            )
-            self._delete_and_send(chat_id, msg_id, text, IKM().add(IKB("🔙 Назад", callback_data="guide_intro")))
+            self._delete_and_send(chat_id, msg_id, "📋 **Правила**\n\nОчки: 1→50, 2→40...", IKM().add(IKB("🔙 Назад", callback_data="guide_intro")))
             return
 
         if data == "guide_tracks":
-            text = (
-                "🏁 **Трассы IndyCar**\n\n"
-                "🏟️ **Овалы** (7 этапов)\n"
-                "• Indianapolis (2.5 мили)\n"
-                "• Texas (1.5 мили)\n\n"
-                "🔄 **Шоссейные** (5 этапов)\n"
-                "• Road America (4 мили)\n"
-                "• Mid-Ohio (2.25 мили)\n\n"
-                "🏙️ **Уличные** (5 этапов)\n"
-                "• St. Petersburg (1.8 мили)\n"
-                "• Long Beach (1.97 мили)\n\n"
-                "🏆 **Indy 500** — главная гонка"
-            )
-            self._delete_and_send(chat_id, msg_id, text, IKM().add(IKB("🔙 Назад", callback_data="guide_intro")))
+            self._delete_and_send(chat_id, msg_id, "🏁 **Трассы**\n\nОвалы, шоссе, улицы.", IKM().add(IKB("🔙 Назад", callback_data="guide_intro")))
             return
 
-        # ===== ДОНАТ =====
         if data == "donate":
-            text = "❤️ **Поддержать проект**\n\n💰 [DonationAlerts](https://www.donationalerts.com/r/kimi_redrace)"
-            self._delete_and_send(chat_id, msg_id, text, IKM().add(IKB("🔙 Назад", callback_data="menu")), disable_web_page_preview=True)
+            self._delete_and_send(chat_id, msg_id, "❤️ **Поддержать**\n\n💰 [DonationAlerts](https://www.donationalerts.com/r/kimi_redrace)", IKM().add(IKB("🔙 Назад", callback_data="menu")), disable_web_page_preview=True)
             return
 
-        # ===== О ПРОЕКТЕ =====
         if data == "about":
-            text = (
-                "📘 **О проекте**\n\n"
-                "Неофициальный бот для фанатов IndyCar.\n"
-                "Не связан с IndyCar Series, LLC.\n\n"
-                "🔗 [GitHub](https://github.com/RedRaceTeam/I.N.D.Y-Leader)\n"
-                "🧑‍💻 @Gabriella1488, @Scanialove\n\n"
-                "⚠️ **Бета-версия** — возможны баги!"
-            )
-            self._delete_and_send(chat_id, msg_id, text, IKM().add(IKB("🔙 Назад", callback_data="menu")), disable_web_page_preview=True)
+            self._delete_and_send(chat_id, msg_id, "📘 **О проекте**\n\nНеофициальный бот для фанатов IndyCar.\n\n⚠️ Бета-версия!", IKM().add(IKB("🔙 Назад", callback_data="menu")), disable_web_page_preview=True)
             return
 
-        self.bot.answer_callback_query(call.id, "Неизвестная команда")
-        self.db.log_command(uid, f'unknown_{data}', round((time.time() - start_time) * 1000, 2))
+        if data == "feedback":
+            self.cmd_feedback(call.message)
+            return
 
     # ============================================
     # ВСПОМОГАТЕЛЬНЫЕ МЕТОДЫ
     # ============================================
 
-    def _delete_and_send(self, chat_id: int, msg_id: int, text: str, markup: Optional[IKM] = None, **kwargs):
+    def _delete_and_send(self, chat_id, msg_id, text, markup=None, **kwargs):
         try:
             self.bot.delete_message(chat_id, msg_id)
         except:
             pass
-        
-        self.bot.send_message(
-            chat_id,
-            text,
-            reply_markup=markup,
-            parse_mode="Markdown",
-            **kwargs
-        )
+        self.bot.send_message(chat_id, text, reply_markup=markup, parse_mode="Markdown", **kwargs)
 
-    def _delete_and_send_driver(self, chat_id: int, msg_id: int, driver: Dict):
+    def _delete_and_send_driver(self, chat_id, msg_id, driver):
         try:
             self.bot.delete_message(chat_id, msg_id)
         except:
             pass
-        
         self._send_driver(chat_id, driver)
 
-    def _send_driver(self, chat_id: int, driver: Dict):
+    def _send_driver(self, chat_id, driver):
         text = f"🏎️ **{driver['name']}**\n🏁 {driver['team']}\n🔢 #{driver['number']}"
-        if driver.get('pos'):
-            text += f"\n📊 Позиция: {driver['pos']}"
-
         markup = IKM().add(IKB("🔙 Назад", callback_data="drivers_list"))
-
         if driver.get('image'):
             try:
-                self.bot.send_photo(
-                    chat_id,
-                    driver['image'],
-                    caption=text,
-                    parse_mode="Markdown",
-                    reply_markup=markup
-                )
+                self.bot.send_photo(chat_id, driver['image'], caption=text, parse_mode="Markdown", reply_markup=markup)
                 return
-            except Exception as e:
-                log.warning(f"Ошибка отправки фото: {e}")
-
+            except:
+                pass
         self.bot.send_message(chat_id, text, parse_mode="Markdown", reply_markup=markup)
 
     def _drivers_menu(self) -> IKM:
@@ -1226,26 +1162,21 @@ class IndyBot:
             if d['team'] not in teams:
                 teams[d['team']] = []
             teams[d['team']].append((code, d))
-
         for team, drivers in sorted(teams.items())[:8]:
             markup.add(IKB(f"━━ {team} ━━", callback_data="noop"))
             row = []
             for code, d in drivers[:4]:
-                surname = d['name'].split()[-1]
-                row.append(IKB(f"{surname} #{d['number']}", callback_data=f"driver_{code}"))
+                row.append(IKB(f"{d['name'].split()[-1]} #{d['number']}", callback_data=f"driver_{code}"))
                 if len(row) == 2:
                     markup.add(*row)
                     row = []
             if row:
                 markup.add(*row)
-
         markup.add(IKB("🔙 Назад", callback_data="menu"))
         return markup
 
     def _indy500_back(self) -> IKM:
-        markup = IKM()
-        markup.add(IKB("🔙 Назад", callback_data="indy500_menu"))
-        return markup
+        return IKM().add(IKB("🔙 Назад", callback_data="indy500_menu"))
 
     def _main_menu(self, uid: int) -> IKM:
         level = self.db.get_user_level(uid)
@@ -1254,114 +1185,86 @@ class IndyBot:
     def _menu_novice(self) -> IKM:
         markup = IKM(row_width=2)
         markup.add(
-            IKB("📖 Гайд по IndyCar", callback_data="guide_intro"),
-            IKB("🏁 Календарь и топ", callback_data="schedule_top")
+            IKB("📖 Гайд", callback_data="guide_intro"),
+            IKB("🏁 Календарь", callback_data="schedule_top")
         )
         markup.add(
             IKB("🏎️ Пилоты", callback_data="drivers_list"),
-            IKB("🎲 Случайный пилот", callback_data="driver_random")
+            IKB("🎲 Случайный", callback_data="driver_random")
         )
         markup.add(
             IKB("🏆 Indy 500", callback_data="indy500_menu"),
             IKB("📰 Новости", callback_data="news")
         )
         markup.add(
-            IKB("🧠 Спросить Нико", callback_data="ask_nico"),
+            IKB("🧠 Нико", callback_data="ask_nico"),
+            IKB("🐛 Сообщить о баге", callback_data="feedback")
+        )
+        markup.add(
+            IKB("❤️ Поддержать", callback_data="donate"),
+            IKB("ℹ️ О проекте", callback_data="about")
+        )
+        markup.add(IKB("🔄 Сменить уровень", callback_data="switch_level"))
+        return markup
+
+    def _menu_pro(self) -> IKM:
+        markup = IKM(row_width=2)
+        markup.add(
+            IKB("🏁 Календарь", callback_data="schedule_top"),
+            IKB("🏎️ Пилоты", callback_data="drivers_list")
+        )
+        markup.add(
+            IKB("🎲 Случайный", callback_data="driver_random"),
+            IKB("🏆 Indy 500", callback_data="indy500_menu")
+        )
+        markup.add(
+            IKB("📰 Новости", callback_data="news"),
+            IKB("🧠 Нико", callback_data="ask_nico")
+        )
+        markup.add(
+            IKB("🐛 Сообщить о баге", callback_data="feedback"),
             IKB("❤️ Поддержать", callback_data="donate")
         )
         markup.add(
             IKB("ℹ️ О проекте", callback_data="about"),
             IKB("🔄 Сменить уровень", callback_data="switch_level")
         )
-        # Бета-кнопка
-        markup.add(IKB("🐛 Сообщить о баге", callback_data="feedback"))
         return markup
 
-    def _menu_pro(self) -> IKM:
-        markup = IKM(row_width=2)
-        markup.add(
-            IKB("🏁 Календарь и топ", callback_data="schedule_top"),
-            IKB("🏎️ Пилоты", callback_data="drivers_list")
-        )
-        markup.add(
-            IKB("🎲 Случайный пилот", callback_data="driver_random"),
-            IKB("🏆 Indy 500", callback_data="indy500_menu")
-        )
-        markup.add(
-            IKB("📰 Новости", callback_data="news"),
-            IKB("🧠 Спросить Нико", callback_data="ask_nico")
-        )
-        markup.add(
-            IKB("❤️ Поддержать", callback_data="donate"),
-            IKB("ℹ️ О проекте", callback_data="about")
-        )
-        markup.add(
-            IKB("🔄 Сменить уровень", callback_data="switch_level"),
-            IKB("🐛 Сообщить о баге", callback_data="feedback")
-        )
-        return markup
-
-    def _get_top_winners_text(self) -> str:
+    def _get_top_winners(self) -> str:
         wins = Counter()
         for w in WINNERS:
             if w['year'] >= 1911 and 'не проводилась' not in w['driver']:
                 wins[w['driver']] += 1
-
         top = wins.most_common(10)
         medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣', '9️⃣', '🔟']
-
         text = ""
-        for i, (driver, count) in enumerate(top):
-            text += f"{medals[i]} {driver} — **{count}** побед\n"
+        for i, (d, c) in enumerate(top):
+            text += f"{medals[i]} {d} — **{c}** побед\n"
         return text
 
-    def _show_schedule_and_top(self, chat_id: int):
-        try:
-            schedule = get_schedule()
-            
-            lines = ["🏁 **Ближайшие гонки 2026**", ""]
-            if not schedule:
-                lines.append("🏁 Сезон завершен или календарь не загружен")
-            else:
-                for race in schedule:
-                    lines.append(f"📅 {race['date']} — **{race['label']}**")
+    def _show_schedule(self, chat_id):
+        schedule = get_schedule()
+        lines = ["🏁 **Ближайшие гонки**", ""]
+        for race in schedule[:10]:
+            lines.append(f"📅 {race['date']} — **{race['label']}**")
+        top5 = StandingsFetcher.fetch()
+        if top5:
+            lines.extend(["", "🏆 **Топ-5**", ""])
+            for i, d in enumerate(top5, 1):
+                lines.append(f"{i}. {d['name']} — {d['points']} очков")
+        self.bot.send_message(chat_id, "\n".join(lines), reply_markup=IKM().add(IKB("🔙 Назад", callback_data="menu")), parse_mode="Markdown")
 
-            top5 = StandingsFetcher.fetch()
-            if top5:
-                lines.extend(["", "🏆 **Топ-5 чемпионата**", ""])
-                for i, d in enumerate(top5, 1):
-                    lines.append(f"{i}. {d['name']} — {d['points']} очков")
-
-            self.bot.send_message(
-                chat_id,
-                "\n".join(lines),
-                reply_markup=IKM().add(IKB("🔙 Назад", callback_data="menu")),
-                parse_mode="Markdown"
-            )
-        except Exception as e:
-            log.exception(f"Ошибка загрузки расписания: {e}")
-            self.bot.send_message(
-                chat_id,
-                "⚠️ Ошибка загрузки календаря",
-                reply_markup=IKM().add(IKB("🔙 Назад", callback_data="menu"))
-            )
-
-    def _show_news(self, chat_id: int):
+    def _show_news(self, chat_id):
         articles = self.news_parser.fetch_sync()
         if not articles:
-            self.bot.send_message(
-                chat_id,
-                "📰 Новостей пока нет",
-                reply_markup=IKM().add(IKB("🔙 Назад", callback_data="menu"))
-            )
+            self.bot.send_message(chat_id, "📰 Новостей нет", reply_markup=IKM().add(IKB("🔙 Назад", callback_data="menu")))
             return
-
         translated = self.news_parser.translate_news(articles)
-        article = translated[0]
-        text = f"📰 **{article['title']}**\n\n{article['summary']}...\n\n[Читать]({article['link']})"
+        a = translated[0]
         self.bot.send_message(
             chat_id,
-            text,
+            f"📰 **{a['title']}**\n\n{a['summary']}...\n\n[Читать]({a['link']})",
             reply_markup=IKM().add(IKB("➡️ Следующая", callback_data="news_next")),
             parse_mode="Markdown",
             disable_web_page_preview=True
@@ -1372,353 +1275,128 @@ class IndyBot:
     # ============================================
 
     def _handle_text(self, m: Message):
-        start_time = time.time()
         uid = m.from_user.id
         state, data = self.db.get_state(uid)
-        log.debug(f"📝 Текст от {uid}: {m.text[:50]}...")
 
-        if not state:
-            self.bot.send_message(
-                m.chat.id,
-                "Используй кнопки в меню 👇",
-                reply_markup=self._main_menu(uid)
-            )
-            return
+        log.debug(f"📝 Текст от {uid}: {m.text[:30]}...")
 
         if state == "waiting_year":
-            self._handle_year_input(m)
+            try:
+                year = int(m.text.strip())
+                for w in WINNERS:
+                    if w.get('year') == year:
+                        self.bot.send_message(m.chat.id, f"🏆 **Indy 500 {year}**\n🏁 {w['driver']}", parse_mode="Markdown")
+                        return
+                self.bot.send_message(m.chat.id, f"❌ Нет данных за {year}")
+            except:
+                self.bot.send_message(m.chat.id, "❌ Введи год цифрами")
             self.db.clear_state(uid)
-        elif state == "waiting_nico":
-            self._handle_nico_input(m)
-            self.db.clear_state(uid)
-        elif state == "waiting_ticket":
-            self._handle_ticket_input(m)
-            self.db.clear_state(uid)
-        elif state == "waiting_broadcast":
-            self._handle_broadcast_input(m)
-            self.db.clear_state(uid)
-        elif state == "waiting_feedback":
-            self._handle_feedback_input(m)
-            self.db.clear_state(uid)
-        else:
-            self.bot.send_message(
-                m.chat.id,
-                "Используй кнопки в меню 👇",
-                reply_markup=self._main_menu(uid)
-            )
-
-        duration = round((time.time() - start_time) * 1000, 2)
-        self.db.log_command(uid, f'text_{state}', duration)
-
-    def _handle_year_input(self, m: Message):
-        try:
-            year = int(m.text.strip())
-        except:
-            self.bot.send_message(
-                m.chat.id,
-                "❌ Введи год цифрами",
-                reply_markup=IKM().add(IKB("🔙 Назад", callback_data="indy500_menu"))
-            )
             return
 
-        for w in WINNERS:
-            if w.get('year') == year:
-                self.bot.send_message(
-                    m.chat.id,
-                    f"🏆 **Indy 500 {year}**\n🏁 {w.get('driver', 'Неизвестно')}",
-                    parse_mode="Markdown",
-                    reply_markup=IKM().add(IKB("🔙 Назад", callback_data="indy500_menu"))
-                )
-                return
+        if state == "waiting_nico":
+            self.bot.send_message(m.chat.id, "🧠 Нико думает...")
+            response = self.ai.ask(m.text)
+            self.bot.send_message(m.chat.id, f"🧠 **Нико:**\n\n{escape_markdown(response)}", parse_mode="Markdown")
+            self.db.clear_state(uid)
+            return
 
-        self.bot.send_message(
-            m.chat.id,
-            f"❌ Нет данных за {year}",
-            reply_markup=IKM().add(IKB("🔙 Назад", callback_data="indy500_menu"))
-        )
-
-    def _handle_nico_input(self, m: Message):
-        self.bot.send_message(m.chat.id, "🧠 Нико думает...")
-        response = self.ai.ask(m.text)
-        safe_response = escape_markdown(response)
-
-        self.bot.send_message(
-            m.chat.id,
-            f"🧠 **Нико:**\n\n{safe_response}",
-            parse_mode="Markdown",
-            reply_markup=IKM().add(IKB("🔙 Назад", callback_data="menu"))
-        )
-
-    def _handle_ticket_input(self, m: Message):
-        try:
+        if state == "waiting_ticket":
             parts = m.text.split('|')
             issue = parts[0].strip()
             contact = parts[1].strip() if len(parts) > 1 else m.from_user.username or "Не указан"
-        except:
-            issue = m.text
-            contact = m.from_user.username or "Не указан"
-
-        ticket_id = self.db.create_ticket(m.from_user.id, issue, contact)
-
-        self.bot.send_message(
-            m.chat.id,
-            f"✅ **Заявка #{ticket_id}** создана!\n\nАдмины скоро ответят.",
-            reply_markup=IKM().add(IKB("🔙 В меню", callback_data="menu"))
-        )
-
-        for admin_id in self.admin_ids:
-            try:
-                self.bot.send_message(
-                    admin_id,
-                    f"🎫 **Новая заявка #{ticket_id}**\n"
-                    f"От: @{contact}\n"
-                    f"ID: {m.from_user.id}\n"
-                    f"Проблема: {issue[:200]}"
-                )
-            except:
-                pass
-
-    def _handle_broadcast_input(self, m: Message):
-        try:
-            parts = m.text.split('|', 1)
-            target = parts[0].strip().lower()
-            text = parts[1].strip()
-        except:
-            self.bot.send_message(
-                m.chat.id,
-                "❌ Неверный формат. Используй: `all | текст`"
-            )
+            ticket_id = self.db.create_ticket(uid, issue, contact)
+            self.bot.send_message(m.chat.id, f"✅ **Заявка #{ticket_id}** создана!")
+            self.db.clear_state(uid)
             return
 
-        if target == "all":
-            users = self.db.get_all_users()
-        elif target == "active":
-            users = self.db.get_active_users(7)
-        else:
-            try:
-                users = [int(x.strip()) for x in target.split(',')]
-            except:
-                self.bot.send_message(
-                    m.chat.id,
-                    "❌ Неверный формат ID. Используй: `12345,67890,11111 | текст`"
-                )
-                return
-
-        if not users:
-            self.bot.send_message(m.chat.id, "⚠️ Нет пользователей для рассылки")
+        if state == "waiting_feedback":
+            self.db.add_feedback(uid, m.text)
+            self.bot.send_message(m.chat.id, "✅ **Спасибо за фидбек!** 🙏")
+            for admin_id in self.admin_ids:
+                try:
+                    self.bot.send_message(admin_id, f"📝 **Новый фидбек**\nОт: @{m.from_user.username or 'anon'}\n\n{m.text[:500]}")
+                except:
+                    pass
+            self.db.clear_state(uid)
             return
 
-        success = 0
-        failed = 0
-        for uid in users:
-            try:
-                self.bot.send_message(uid, text, parse_mode="Markdown")
-                success += 1
-                time.sleep(0.05)
-            except:
-                failed += 1
-
-        self.bot.send_message(
-            m.chat.id,
-            f"📨 **Рассылка завершена**\n\n✅ Успешно: {success}\n❌ Ошибок: {failed}",
-            reply_markup=IKM().add(IKB("🔙 Назад", callback_data="menu"))
-        )
-
-    def _handle_feedback_input(self, m: Message):
-        """Обработка фидбека от бета-тестера"""
-        self.db.add_feedback(m.from_user.id, m.text)
-        self.bot.send_message(
-            m.chat.id,
-            "✅ **Спасибо за фидбек!**\n\n"
-            "Мы проверим и исправим проблему в следующей версии.\n"
-            "Ты помогаешь сделать INDY Leader лучше! 🙏",
-            reply_markup=IKM().add(IKB("🔙 В меню", callback_data="menu"))
-        )
-        
-        # Отправляем уведомление админам
-        for admin_id in self.admin_ids:
-            try:
-                self.bot.send_message(
-                    admin_id,
-                    f"📝 **Новый фидбек**\n"
-                    f"От: @{m.from_user.username or 'anon'}\n"
-                    f"ID: {m.from_user.id}\n\n"
-                    f"{m.text[:500]}"
-                )
-            except:
-                pass
+        self.bot.send_message(m.chat.id, "Используй кнопки меню 👇", reply_markup=self._main_menu(uid))
 
     # ============================================
     # АДМИН-ОБРАБОТЧИК
     # ============================================
 
     def _handle_admin(self, call: CallbackQuery):
-        data = call.data
         chat_id = call.message.chat.id
         msg_id = call.message.message_id
+        log.debug(f"🔐 Админ-действие: {call.data} от {call.from_user.id}")
 
-        if data == "admin_stats":
+        if call.data == "admin_stats":
             stats = self.db.get_stats()
             commands = self.db.get_command_stats()
-            text = f"📊 **Глобальная статистика**\n\n"
-            text += f"👤 Пользователей: {stats['users']}\n"
-            text += f"📝 Команд: {stats['commands']}\n"
-            text += f"⏱️ Среднее время: {stats['avg_duration']}мс\n\n"
-            text += "**Топ-5 команд:**\n"
+            text = f"📊 **Статистика**\n\n👤 {stats['users']} пользователей\n📝 {stats['commands']} команд\n⏱️ {stats['avg_duration']}мс\n\n**Топ-5:**\n"
             for cmd, count in commands[:5]:
                 text += f"• {cmd} — {count}\n"
-
             self._delete_and_send(chat_id, msg_id, text, self._admin_back())
             return
 
-        if data == "admin_users":
+        if call.data == "admin_users":
             users = self.db.get_all_users()
-            text = f"👥 **Все пользователи ({len(users)})**\n\n"
-            text += f"Активных за 7 дней: {len(self.db.get_active_users(7))}\n"
-            text += f"Активных за 30 дней: {len(self.db.get_active_users(30))}\n\n"
-            text += "Последние 10 ID:\n"
-            for uid in users[-10:]:
-                text += f"• `{uid}`\n"
-
+            text = f"👥 **Все пользователи ({len(users)})**\n\n" + "\n".join([f"• `{u}`" for u in users[-10:]])
             self._delete_and_send(chat_id, msg_id, text, self._admin_back())
             return
 
-        if data == "admin_commands":
+        if call.data == "admin_commands":
             commands = self.db.get_command_stats()
-            text = "📈 **Статистика команд**\n\n"
-            for cmd, count in commands[:10]:
-                text += f"• {cmd} — {count} раз\n"
-
+            text = "📈 **Команды**\n\n" + "\n".join([f"• {c} — {cnt}" for c, cnt in commands[:10]])
             self._delete_and_send(chat_id, msg_id, text, self._admin_back())
             return
 
-        if data == "admin_tickets":
+        if call.data == "admin_tickets":
             tickets = self.db.get_open_tickets()
-            if not tickets:
-                text = "🎫 **Открытых заявок нет**"
-            else:
-                text = f"🎫 **Открытые заявки ({len(tickets)})**\n\n"
-                for ticket in tickets[:10]:
-                    text += f"#{ticket[0]} | от @{ticket[3]} | {ticket[4][:16]}\n"
-                    text += f"  {ticket[2][:80]}...\n\n"
-
+            text = "🎫 **Заявки**\n\n" + "\n".join([f"#{t[0]} | {t[3]} | {t[4][:16]}" for t in tickets[:10]]) if tickets else "Нет заявок"
             self._delete_and_send(chat_id, msg_id, text, self._admin_back())
             return
 
-        if data == "admin_feedback":
+        if call.data == "admin_feedback":
             feedback = self.db.get_feedback(20)
-            if not feedback:
-                text = "📝 **Фидбек пока нет**"
-            else:
-                text = f"📝 **Фидбек ({len(feedback)})**\n\n"
-                for item in feedback[:10]:
-                    status = "✅" if item[4] else "⏳"
-                    text += f"{status} #{item[0]} | от {item[1]} | {item[3][:16]}\n"
-                    text += f"  {item[2][:100]}...\n\n"
-
+            text = "📝 **Фидбек**\n\n" + "\n".join([f"#{f[0]} | {f[1]} | {f[3][:16]}\n{f[2][:100]}" for f in feedback[:10]]) if feedback else "Нет фидбека"
             self._delete_and_send(chat_id, msg_id, text, self._admin_back())
-            return
-
-        if data == "admin_broadcast":
-            self.db.set_state(call.from_user.id, "waiting_broadcast")
-            self._delete_and_send(
-                chat_id, msg_id,
-                "📨 **Рассылка**\n\n"
-                "Введите текст рассылки.\n"
-                "Опции:\n"
-                "• `all` — всем пользователям\n"
-                "• `active` — активным за 7 дней\n"
-                "• `ID,ID` — конкретным пользователям\n\n"
-                "Пример: `all | Привет!`",
-                self._admin_back()
-            )
-            return
-
-        if data == "admin_update_db":
-            self.bot.edit_message_text(
-                "🔄 Обновляю базу знаний...",
-                chat_id,
-                msg_id
-            )
-            try:
-                resp = requests.get(
-                    "https://site.api.espn.com/apis/site/v2/sports/racing/irl/standings",
-                    timeout=10
-                )
-                data = resp.json()
-                standings = []
-                for entry in data.get('standings', [{}])[0].get('entries', [])[:10]:
-                    standings.append({
-                        'name': entry.get('athlete', {}).get('displayName', 'Unknown'),
-                        'points': entry.get('points', 0),
-                        'team': entry.get('team', {}).get('displayName', '')
-                    })
-
-                os.makedirs("data", exist_ok=True)
-                with open("data/knowledge.txt", "w", encoding="utf-8") as f:
-                    f.write(f"# База знаний INDY Leader\n")
-                    f.write(f"# Обновлено: {datetime.now().isoformat()}\n\n")
-                    f.write("## ТУРНИРНАЯ ТАБЛИЦА (ТОП-10)\n")
-                    for i, driver in enumerate(standings, 1):
-                        f.write(f"{i}. {driver['name']} — {driver['points']} очков ({driver['team']})\n")
-
-                log.info("✅ База знаний обновлена")
-                self.bot.edit_message_text(
-                    "✅ База знаний обновлена!",
-                    chat_id,
-                    msg_id,
-                    reply_markup=self._admin_back()
-                )
-            except Exception as e:
-                log.exception(f"Ошибка обновления базы: {e}")
-                self.bot.edit_message_text(
-                    f"❌ Ошибка: {e}",
-                    chat_id,
-                    msg_id,
-                    reply_markup=self._admin_back()
-                )
             return
 
     def _admin_back(self) -> IKM:
-        markup = IKM()
-        markup.add(IKB("🔙 Назад", callback_data="admin_panel"))
-        return markup
+        return IKM().add(IKB("🔙 Назад", callback_data="admin_panel"))
 
-
-# ============================================
-# СОЗДАНИЕ БОТА
-# ============================================
-
-log.info("🏗️ Создание экземпляра бота...")
-indy_bot = IndyBot(TOKEN)
-bot = indy_bot.bot
-db = indy_bot.db
 
 # ============================================
 # FASTAPI — ВЕБХУК
 # ============================================
 
+log.success("🏗️ Создание экземпляра бота...")
+bot_instance = IndyBot(TOKEN)
+bot = bot_instance.bot
+
 app = FastAPI(title="INDY Leader Beta", version="2.1.0-beta")
 
 @app.post(WEBHOOK_PATH)
 async def webhook(request: Request):
-    start_time = time.time()
+    start = time.time()
     try:
         data = await request.json()
         update = telebot.types.Update.de_json(data)
         asyncio.create_task(_process_update(update))
-        duration = round((time.time() - start_time) * 1000, 2)
+        duration = round((time.time() - start) * 1000, 2)
         log.debug(f"📨 Webhook обработан за {duration}мс")
         return Response(content="OK", status_code=200)
     except Exception as e:
-        log.exception(f"Webhook error: {e}")
+        log.error(f"Webhook error: {e}")
         return Response(content="OK", status_code=200)
 
 async def _process_update(update):
     try:
         bot.process_new_updates([update])
     except Exception as e:
-        log.exception(f"Update error: {e}")
+        log.error(f"Update error: {e}")
 
 @app.get("/health")
 async def health_check():
@@ -1729,26 +1407,23 @@ async def health_check():
             "bot": bot.get_me().username,
             "webhook": info.url,
             "pending": info.pending_update_count,
-            "last_error": info.last_error_message,
-            "version": "2.1.0-beta",
-            "environment": "beta"
+            "version": "2.1.0-beta"
         }
     except Exception as e:
-        log.exception(f"Health check error: {e}")
+        log.error(f"Health check error: {e}")
         return {"status": "error", "message": str(e)}, 503
 
 @app.get("/")
 async def root():
     return {
         "status": "INDY Leader Beta is running",
-        "webhook_url": WEBHOOK_URL + WEBHOOK_PATH,
         "version": "2.1.0-beta",
-        "environment": "beta"
+        "webhook_url": WEBHOOK_URL + WEBHOOK_PATH
     }
 
 @app.get("/logs")
 async def get_logs():
-    """Эндпоинт для получения последних логов (только для админов)"""
+    """Получить последние логи (только для админов)"""
     try:
         with open(f'logs/beta_{datetime.now().strftime("%Y%m%d")}.log', 'r', encoding='utf-8') as f:
             lines = f.readlines()[-50:]
@@ -1765,7 +1440,7 @@ def set_webhook():
             max_connections=40,
             drop_pending_updates=True
         )
-        log.info(f"✅ Webhook: {WEBHOOK_URL + WEBHOOK_PATH}")
+        log.success(f"✅ Webhook: {WEBHOOK_URL + WEBHOOK_PATH}")
     except Exception as e:
         log.critical(f"❌ Webhook error: {e}")
 
@@ -1775,10 +1450,8 @@ def set_webhook():
 
 if __name__ == "__main__":
     import uvicorn
-    
-    # Создаём папку для логов
     os.makedirs("logs", exist_ok=True)
-    
-    log.info("🚀 INDY Leader Beta v2.1.0 запускается...")
     set_webhook()
+    log.success("🚀 INDY Leader Beta v2.1.0 запущен!")
+    log.info(f"📡 Сервер запущен на порту {PORT}")
     uvicorn.run(app, host="0.0.0.0", port=PORT)
