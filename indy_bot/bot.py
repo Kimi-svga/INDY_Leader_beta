@@ -496,3 +496,54 @@ Groq: {'✅' if GROQ_API_KEY else '❌'}
             parse_mode="Markdown",
             disable_web_page_preview=True
         )
+
+    # ============ ОБРАБОТЧИК ТЕКСТА ============
+
+    def _handle_text(self, m: Message):
+        uid = m.from_user.id
+        state, data = self.db.get_state(uid)
+
+        log.debug(f"📝 Текст от {uid}: {m.text[:30]}...")
+
+        if state == "waiting_year":
+            try:
+                year = int(m.text.strip())
+                for w in WINNERS:
+                    if w.get('year') == year:
+                        self.bot.send_message(m.chat.id, f"🏆 **Indy 500 {year}**\n🏁 {w['driver']}", parse_mode="Markdown")
+                        self.db.clear_state(uid)
+                        return
+                self.bot.send_message(m.chat.id, f"❌ Нет данных за {year}")
+            except (ValueError, TypeError):
+                self.bot.send_message(m.chat.id, "❌ Введи год цифрами")
+            self.db.clear_state(uid)
+            return
+
+        if state == "waiting_nico":
+            self.bot.send_message(m.chat.id, "🧠 Нико думает...")
+            response = self.ai.ask(m.text)
+            self.bot.send_message(m.chat.id, f"🧠 **Нико:**\n\n{escape_markdown(response)}", parse_mode="Markdown")
+            self.db.clear_state(uid)
+            return
+
+        if state == "waiting_ticket":
+            parts = m.text.split('|')
+            issue = parts[0].strip()
+            contact = parts[1].strip() if len(parts) > 1 else m.from_user.username or "Не указан"
+            ticket_id = self.db.create_ticket(uid, issue, contact)
+            self.bot.send_message(m.chat.id, f"✅ **Заявка #{ticket_id}** создана!")
+            self.db.clear_state(uid)
+            return
+
+        if state == "waiting_feedback":
+            self.db.add_feedback(uid, m.text)
+            self.bot.send_message(m.chat.id, "✅ **Спасибо за фидбек!** 🙏")
+            for admin_id in self.admin_ids:
+                try:
+                    self.bot.send_message(admin_id, f"📝 **Новый фидбек**\nОт: @{m.from_user.username or 'anon'}\n\n{m.text[:500]}")
+                except Exception:
+                    pass
+            self.db.clear_state(uid)
+            return
+
+        self.bot.send_message(m.chat.id, "Используй кнопки меню 👇", reply_markup=self._main_menu(uid))
