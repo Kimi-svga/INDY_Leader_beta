@@ -457,3 +457,42 @@ Groq: {'✅' if GROQ_API_KEY else '❌'}
             IKB("🔄 Сменить уровень", callback_data="switch_level")
         )
         return markup
+
+    def _get_top_winners(self) -> str:
+        wins = Counter()
+        for w in WINNERS:
+            if w['year'] >= 1911 and 'не проводилась' not in w['driver']:
+                wins[w['driver']] += 1
+        top = wins.most_common(10)
+        medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣', '9️⃣', '🔟']
+        text = ""
+        for i, (d, c) in enumerate(top):
+            text += f"{medals[i]} {d} — **{c}** побед\n"
+        return text
+
+    def _show_schedule(self, chat_id):
+        schedule = get_schedule()
+        lines = ["🏁 **Ближайшие гонки**", ""]
+        for race in schedule[:10]:
+            lines.append(f"📅 {race['date']} — **{race['label']}**")
+        top5 = StandingsFetcher.fetch()
+        if top5:
+            lines.extend(["", "🏆 **Топ-5**", ""])
+            for i, d in enumerate(top5, 1):
+                lines.append(f"{i}. {d['name']} — {d['points']} очков")
+        self.bot.send_message(chat_id, "\n".join(lines), reply_markup=IKM().add(IKB("🔙 Назад", callback_data="menu")), parse_mode="Markdown")
+
+    def _show_news(self, chat_id):
+        articles = self.news_parser.fetch_sync()
+        if not articles:
+            self.bot.send_message(chat_id, "📰 Новостей нет", reply_markup=IKM().add(IKB("🔙 Назад", callback_data="menu")))
+            return
+        translated = self.news_parser.translate_news(articles)
+        a = translated[0]
+        self.bot.send_message(
+            chat_id,
+            f"📰 **{a['title']}**\n\n{a['summary']}...\n\n[Читать]({a['link']})",
+            reply_markup=IKM().add(IKB("➡️ Следующая", callback_data="news_next")),
+            parse_mode="Markdown",
+            disable_web_page_preview=True
+        )
