@@ -290,3 +290,67 @@ Groq: {'✅' if GROQ_API_KEY else '❌'}
             if driver:
                 self._delete_and_send_driver(chat_id, msg_id, driver)
             return
+
+        if data == "schedule_top":
+            self._delete_and_send(chat_id, msg_id, "⏳ Загружаю...", None)
+            self._show_schedule(chat_id)
+            return
+
+        if data == "indy500_menu":
+            markup = IKM(row_width=2)
+            markup.add(
+                IKB("📅 По году", callback_data="winner_prompt"),
+                IKB("🏆 Топ-10", callback_data="top_winners")
+            )
+            markup.add(IKB("🔙 Назад", callback_data="menu"))
+            self._delete_and_send(chat_id, msg_id, "🏆 **Indy 500**", markup)
+            return
+
+        if data == "top_winners":
+            self._delete_and_send(chat_id, msg_id, "🏆 **Топ-10**\n\n" + self._get_top_winners(), self._indy500_back())
+            return
+
+        if data == "winner_prompt":
+            self.db.set_state(uid, "waiting_year")
+            self._delete_and_send(chat_id, msg_id, "📅 **Введи год**:", IKM().add(IKB("🔙 Назад", callback_data="indy500_menu")))
+            return
+
+        if data == "news":
+            self._delete_and_send(chat_id, msg_id, "📰 Собираю...", None)
+            self._show_news(chat_id)
+            return
+
+        if data == "ask_nico":
+            self.db.set_state(uid, "waiting_nico")
+            self._delete_and_send(chat_id, msg_id, "🧠 **Нико**\n\nНапиши вопрос:", IKM().add(IKB("🔙 Назад", callback_data="menu")))
+            return
+
+        if data == "guide_intro":
+            markup = IKM(row_width=2)
+            markup.add(
+                IKB("📋 Правила", callback_data="guide_rules"),
+                IKB("🏁 Трассы", callback_data="guide_tracks")
+            )
+            markup.add(IKB("🔙 Назад", callback_data="menu"))
+            self._delete_and_send(chat_id, msg_id, "📖 **Что такое IndyCar?**\n\nАмериканская серия гонок на открытых колесах. 🏁", markup)
+            return
+
+        if data == "guide_rules":
+            self._delete_and_send(chat_id, msg_id, "📋 **Правила**\n\nОчки: 1→50, 2→40...", IKM().add(IKB("🔙 Назад", callback_data="guide_intro")))
+            return
+
+        if data == "guide_tracks":
+            self._delete_and_send(chat_id, msg_id, "🏁 **Трассы**\n\nОвалы, шоссе, улицы.", IKM().add(IKB("🔙 Назад", callback_data="guide_intro")))
+            return
+
+        if data == "donate":
+            self._delete_and_send(chat_id, msg_id, "❤️ **Поддержать**\n\n💰 [DonationAlerts](https://www.donationalerts.com/r/kimi_redrace)", IKM().add(IKB("🔙 Назад", callback_data="menu")), disable_web_page_preview=True)
+            return
+
+        if data == "about":
+            self._delete_and_send(chat_id, msg_id, "📘 **О проекте**\n\nНеофициальный бот для фанатов IndyCar.\n\n⚠️ Бета-версия!", IKM().add(IKB("🔙 Назад", callback_data="menu")), disable_web_page_preview=True)
+            return
+
+        if data == "feedback":
+            self.cmd_feedback(call.message)
+            return
