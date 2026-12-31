@@ -2,7 +2,7 @@
 
 import sqlite3
 from datetime import datetime, timedelta
-from typing import Dict
+from typing import Dict, Optional
 
 from .logger import log
 
@@ -106,7 +106,7 @@ class Database:
         conn.close()
         log.debug(f"👤 Пользователь {uid} добавлен/обновлён")
 
-    def log_command(self, uid: int, cmd: str, duration: int = 0, error: str = None):
+    def log_command(self, uid: int, cmd: str, duration: int = 0, error: Optional[str] = None):
         conn = self._connect()
         c = conn.cursor()
         c.execute(
@@ -181,7 +181,7 @@ class Database:
         conn.close()
         return result
 
-    def set_state(self, uid: int, state: str, data: str = None):
+    def set_state(self, uid: int, state: str, data: Optional[str] = None):
         conn = self._connect()
         c = conn.cursor()
         c.execute(

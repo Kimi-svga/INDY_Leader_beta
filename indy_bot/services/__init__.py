@@ -3,6 +3,7 @@
 import asyncio
 import time
 from datetime import datetime, timezone
+from typing import Optional, Dict, Any
 
 import aiohttp
 import feedparser
@@ -31,7 +32,7 @@ class Translator:
 
 
 class NicoAI:
-    def __init__(self, api_key: str = None):
+    def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or GROQ_API_KEY
         log.debug("🧠 Нико инициализирован")
 
@@ -171,7 +172,7 @@ class StandingsFetcher:
             return []
 
 
-SCHEDULE_CACHE = {"data": None, "timestamp": None}
+SCHEDULE_CACHE: Dict[str, Any] = {"data": None, "timestamp": None}
 
 FALLBACK_SCHEDULE = [
     {"date": "08.03", "label": "Grand Prix of St. Petersburg"},

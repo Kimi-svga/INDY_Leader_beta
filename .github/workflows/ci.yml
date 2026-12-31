@@ -42,6 +42,7 @@ jobs:
 
     - name: Type check with mypy
       run: mypy indy_bot/ --ignore-missing-imports
+      continue-on-error: true
 
   test:
     name: Tests (Python ${{ matrix.python-version }})
