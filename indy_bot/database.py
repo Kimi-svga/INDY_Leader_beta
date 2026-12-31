@@ -169,6 +169,32 @@ class Database:
         conn.close()
         return result
 
+    def set_state(self, uid: int, state: str, data: str = None):
+        conn = self._connect()
+        c = conn.cursor()
+        c.execute('''
+            INSERT OR REPLACE INTO user_states (user_id, state, data, updated_at)
+            VALUES (?, ?, ?, ?)
+        ''', (uid, state, data, datetime.now().isoformat()))
+        conn.commit()
+        conn.close()
+        log.debug(f"📌 Состояние {uid} → {state}")
+
+    def get_state(self, uid: int) -> tuple:
+        conn = self._connect()
+        c = conn.cursor()
+        c.execute('SELECT state, data FROM user_states WHERE user_id = ?', (uid,))
+        row = c.fetchone()
+        conn.close()
+        return row if row else (None, None)
+
+    def clear_state(self, uid: int):
+        conn = self._connect()
+        c = conn.cursor()
+        c.execute('DELETE FROM user_states WHERE user_id = ?', (uid,))
+        conn.commit()
+        conn.close()
+
     def get_users_list(self) -> list:
         conn = self._connect()
         c = conn.cursor()
