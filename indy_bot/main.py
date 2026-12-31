@@ -9,16 +9,30 @@ import telebot
 from fastapi import FastAPI, Request, Response, Header
 from fastapi.responses import JSONResponse
 
-from .config import TOKEN, WEBHOOK_URL, WEBHOOK_PATH, WEBHOOK_SECRET, PORT, ADMIN_IDS
+from .config import (
+    TOKEN, WEBHOOK_URL, WEBHOOK_PATH, WEBHOOK_SECRET, PORT, ADMIN_IDS,
+    validate_config, log_startup
+)
 from .bot import IndyBot
 from .logger import log
 
 
-log.success("🏗️ Создание экземпляра бота...")
-bot_instance = IndyBot(TOKEN)
-bot = bot_instance.bot
-
+# Create bot instance only if token is available
+bot_instance = None
+bot = None
 app = FastAPI(title="INDY Leader Beta", version="3.0.0")
+
+
+def init_bot():
+    """Initialize the bot instance. Must be called before using bot endpoints."""
+    global bot_instance, bot
+    if bot_instance is None:
+        if not TOKEN:
+            raise RuntimeError("BOT_TOKEN is not set")
+        log.success("🏗️ Создание экземпляра бота...")
+        bot_instance = IndyBot(TOKEN)
+        bot = bot_instance.bot
+    return bot_instance
 
 
 @app.post(WEBHOOK_PATH)
@@ -30,6 +44,7 @@ async def webhook(request: Request, x_telegram_bot_api_secret_token: str = Heade
 
     start = time.time()
     try:
+        init_bot()
         data = await request.json()
         update = telebot.types.Update.de_json(data)
         asyncio.create_task(_process_update(update))
@@ -43,6 +58,8 @@ async def webhook(request: Request, x_telegram_bot_api_secret_token: str = Heade
 
 async def _process_update(update):
     try:
+        if bot is None:
+            init_bot()
         bot.process_new_updates([update])
     except Exception as e:
         log.error(f"Update error: {e}")
@@ -51,6 +68,7 @@ async def _process_update(update):
 @app.get("/health")
 async def health_check():
     try:
+        init_bot()
         info = bot.get_webhook_info()
         return {
             "status": "ok",
@@ -92,6 +110,7 @@ def set_webhook():
         log.warning("⚠️ WEBHOOK_URL не задан, пропускаем установку webhook")
         return
     try:
+        init_bot()
         bot.remove_webhook()
         time.sleep(0.5)
         bot.set_webhook(
@@ -106,6 +125,10 @@ def set_webhook():
 
 
 def main():
+    if not validate_config():
+        import sys
+        sys.exit(1)
+    log_startup()
     os.makedirs("logs", exist_ok=True)
     set_webhook()
     log.success("🚀 INDY Leader Beta v3.0.0 запущен!")
