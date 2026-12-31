@@ -161,3 +161,60 @@ class StandingsFetcher:
         except Exception as e:
             log.warning(f"Ошибка загрузки топ-5: {e}")
             return []
+
+
+SCHEDULE_CACHE = {'data': None, 'timestamp': None}
+
+FALLBACK_SCHEDULE = [
+    {"date": "08.03", "label": "Grand Prix of St. Petersburg"},
+    {"date": "22.03", "label": "Grand Prix of The Philippines"},
+    {"date": "05.04", "label": "Grand Prix of Long Beach"},
+    {"date": "19.04", "label": "Grand Prix of Barber Motorsports Park"},
+    {"date": "03.05", "label": "Grand Prix of Indianapolis (Road Course)"},
+    {"date": "24.05", "label": "Indianapolis 500"},
+    {"date": "07.06", "label": "Grand Prix of Detroit"},
+    {"date": "21.06", "label": "Grand Prix of Road America"},
+    {"date": "05.07", "label": "Grand Prix of Mid-Ohio"},
+    {"date": "19.07", "label": "Grand Prix of Iowa"},
+]
+
+
+def get_schedule() -> list:
+    if SCHEDULE_CACHE['data'] and SCHEDULE_CACHE['timestamp']:
+        age = (datetime.now() - SCHEDULE_CACHE['timestamp']).seconds
+        if age < 3600:
+            log.debug(f"📅 Расписание из кеша ({age//60}мин)")
+            return SCHEDULE_CACHE['data']
+
+    try:
+        start = time.time()
+        url = "https://site.api.espn.com/apis/site/v2/sports/racing/irl/scoreboard?seasontype=2&level=3"
+        resp = requests.get(url, timeout=10)
+        data = resp.json()
+        calendar = data.get('leagues', [{}])[0].get('calendar', [])
+        now = datetime.now(timezone.utc)
+        future = []
+        for event in calendar:
+            start_date = event.get('startDate', '')
+            if not start_date:
+                continue
+            try:
+                date = datetime.fromisoformat(start_date.replace('Z', '+00:00'))
+                if date > now:
+                    future.append({
+                        'label': event.get('label', 'Неизвестная гонка'),
+                        'date': date.strftime('%d.%m.%Y')
+                    })
+            except (ValueError, TypeError):
+                continue
+        if future:
+            SCHEDULE_CACHE['data'] = future[:10]
+            SCHEDULE_CACHE['timestamp'] = datetime.now()
+            duration = round((time.time() - start) * 1000, 2)
+            log.debug(f"📅 Расписание обновлено за {duration}мс, {len(future)} гонок")
+            return future[:10]
+    except Exception as e:
+        log.warning(f"Ошибка загрузки расписания: {e}")
+
+    log.warning("⚠️ Использую статическое расписание")
+    return FALLBACK_SCHEDULE
