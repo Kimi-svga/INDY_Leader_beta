@@ -85,3 +85,34 @@ async def get_logs(x_admin_id: int = Header(default=0)):
         return {"logs": lines}
     except FileNotFoundError:
         return {"logs": []}
+
+
+def set_webhook():
+    if not WEBHOOK_URL:
+        log.warning("⚠️ WEBHOOK_URL не задан, пропускаем установку webhook")
+        return
+    try:
+        bot.remove_webhook()
+        time.sleep(0.5)
+        bot.set_webhook(
+            url=WEBHOOK_URL + WEBHOOK_PATH,
+            max_connections=40,
+            drop_pending_updates=True,
+            secret_token=WEBHOOK_SECRET if WEBHOOK_SECRET else None
+        )
+        log.success(f"✅ Webhook: {WEBHOOK_URL + WEBHOOK_PATH}")
+    except Exception as e:
+        log.critical(f"❌ Webhook error: {e}")
+
+
+def main():
+    os.makedirs("logs", exist_ok=True)
+    set_webhook()
+    log.success("🚀 INDY Leader Beta v3.0.0 запущен!")
+    log.info(f"📡 Сервер запущен на порту {PORT}")
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=PORT)
+
+
+if __name__ == "__main__":
+    main()
