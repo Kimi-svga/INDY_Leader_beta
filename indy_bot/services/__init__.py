@@ -139,3 +139,25 @@ class NewsParser:
                 log.warning(f"Ошибка перевода: {e}")
                 translated.append(article)
         return translated
+
+
+class StandingsFetcher:
+    @staticmethod
+    def fetch() -> list:
+        try:
+            start = time.time()
+            url = "https://site.api.espn.com/apis/site/v2/sports/racing/irl/standings"
+            resp = requests.get(url, timeout=10)
+            data = resp.json()
+            top5 = []
+            for entry in data.get('standings', [{}])[0].get('entries', [])[:5]:
+                top5.append({
+                    'name': entry.get('athlete', {}).get('displayName', 'Неизвестно'),
+                    'points': entry.get('points', 0)
+                })
+            duration = round((time.time() - start) * 1000, 2)
+            log.debug(f"🏆 Топ-5 загружен за {duration}мс")
+            return top5
+        except Exception as e:
+            log.warning(f"Ошибка загрузки топ-5: {e}")
+            return []
