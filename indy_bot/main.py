@@ -46,3 +46,42 @@ async def _process_update(update):
         bot.process_new_updates([update])
     except Exception as e:
         log.error(f"Update error: {e}")
+
+
+@app.get("/health")
+async def health_check():
+    try:
+        info = bot.get_webhook_info()
+        return {
+            "status": "ok",
+            "bot": bot.get_me().username,
+            "webhook": info.url,
+            "pending": info.pending_update_count,
+            "version": "3.0.0"
+        }
+    except Exception as e:
+        log.error(f"Health check error: {e}")
+        return JSONResponse({"status": "error", "message": str(e)}, status_code=503)
+
+
+@app.get("/")
+async def root():
+    return {
+        "status": "INDY Leader Beta is running",
+        "version": "3.0.0",
+        "webhook_url": WEBHOOK_URL + WEBHOOK_PATH if WEBHOOK_URL else None
+    }
+
+
+@app.get("/logs")
+async def get_logs(x_admin_id: int = Header(default=0)):
+    """Получить последние логи (только для админов)."""
+    if x_admin_id not in ADMIN_IDS:
+        return JSONResponse({"error": "Forbidden"}, status_code=403)
+    try:
+        log_file = f'logs/beta_{datetime.now().strftime("%Y%m%d")}.log'
+        with open(log_file, 'r', encoding='utf-8') as f:
+            lines = f.readlines()[-50:]
+        return {"logs": lines}
+    except FileNotFoundError:
+        return {"logs": []}
