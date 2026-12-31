@@ -2,8 +2,6 @@
 
 import logging
 
-import pytest
-
 from indy_bot.logger import BetaLogger, log
 
 

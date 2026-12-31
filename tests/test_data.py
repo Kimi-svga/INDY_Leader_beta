@@ -1,7 +1,5 @@
 """Tests for data module."""
 
-import pytest
-
 from indy_bot.data import DRIVERS, WINNERS
 
 

@@ -528,7 +528,13 @@ Groq: {'✅' if GROQ_API_KEY else '❌'}
         if call.data == "admin_stats":
             stats = self.db.get_stats()
             commands = self.db.get_command_stats()
-            text = f"📊 **Статистика**\n\n👤 {stats['users']} пользователей\n📝 {stats['commands']} команд\n⏱️ {stats['avg_duration']}мс\n\n**Топ-5:**\n"
+            text = (
+                f"📊 **Статистика**\n\n"
+                f"👤 {stats['users']} пользователей\n"
+                f"📝 {stats['commands']} команд\n"
+                f"⏱️ {stats['avg_duration']}мс\n\n"
+                f"**Топ-5:**\n"
+            )
             for cmd, count in commands[:5]:
                 text += f"• {cmd} — {count}\n"
             self._delete_and_send(chat_id, msg_id, text, self._admin_back())

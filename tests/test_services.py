@@ -1,8 +1,6 @@
 """Tests for services module."""
 
-from unittest.mock import Mock, patch, MagicMock
-
-import pytest
+from unittest.mock import Mock, patch
 
 from indy_bot.services import Translator, NicoAI, NewsParser, StandingsFetcher, get_schedule
 
