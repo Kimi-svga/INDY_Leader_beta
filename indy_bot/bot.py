@@ -354,3 +354,30 @@ Groq: {'✅' if GROQ_API_KEY else '❌'}
         if data == "feedback":
             self.cmd_feedback(call.message)
             return
+
+    # ============ ВСПОМОГАТЕЛЬНЫЕ МЕТОДЫ ============
+
+    def _delete_and_send(self, chat_id, msg_id, text, markup=None, **kwargs):
+        try:
+            self.bot.delete_message(chat_id, msg_id)
+        except Exception:
+            pass
+        self.bot.send_message(chat_id, text, reply_markup=markup, parse_mode="Markdown", **kwargs)
+
+    def _delete_and_send_driver(self, chat_id, msg_id, driver):
+        try:
+            self.bot.delete_message(chat_id, msg_id)
+        except Exception:
+            pass
+        self._send_driver(chat_id, driver)
+
+    def _send_driver(self, chat_id, driver):
+        text = f"🏎️ **{driver['name']}**\n🏁 {driver['team']}\n🔢 #{driver['number']}"
+        markup = IKM().add(IKB("🔙 Назад", callback_data="drivers_list"))
+        if driver.get('image'):
+            try:
+                self.bot.send_photo(chat_id, driver['image'], caption=text, parse_mode="Markdown", reply_markup=markup)
+                return
+            except Exception:
+                pass
+        self.bot.send_message(chat_id, text, parse_mode="Markdown", reply_markup=markup)
