@@ -69,3 +69,48 @@ class IndyBot:
 
         self.bot.callback_query_handler(func=lambda c: True)(self._handle_callback)
         self.bot.message_handler(func=lambda m: True)(self._handle_text)
+
+    # ============ КОМАНДЫ ============
+
+    def cmd_start(self, m: Message):
+        start_time = time.time()
+        uid = m.from_user.id
+        name = m.from_user.first_name or 'Пользователь'
+        username = m.from_user.username or 'без_юзернейма'
+
+        log.event(f"👤 Старт: {uid} (@{username})")
+        self.db.add_user(uid, username, name)
+        level = self.db.get_user_level(uid)
+
+        if level in ['novice', 'pro']:
+            lvl_name = '🟢 Новичок' if level == 'novice' else '🔴 Продвинутый'
+            markup = IKM(row_width=1)
+            markup.add(IKB("🔄 Сменить уровень", callback_data="switch_level"))
+            markup.add(IKB("🔙 В меню", callback_data="menu"))
+            self.bot.send_message(
+                m.chat.id,
+                f"🏁 **С возвращением, {name}!**\n\n"
+                f"Твой уровень: **{lvl_name}**\n"
+                f"⚠️ Бета-версия — возможны баги!\n"
+                f"/feedback — сообщить о проблеме",
+                reply_markup=markup,
+                parse_mode="Markdown"
+            )
+            self.db.log_command(uid, 'start', round((time.time() - start_time) * 1000, 2))
+            return
+
+        markup = IKM(row_width=2)
+        markup.add(
+            IKB("🟢 Новичок", callback_data="level_novice"),
+            IKB("🔴 Продвинутый", callback_data="level_pro")
+        )
+        self.bot.send_message(
+            m.chat.id,
+            f"👋 **Привет, {name}!**\n\n"
+            f"Я — INDY Leader Beta.\n\n"
+            f"⚠️ Это тестовая версия, возможны баги!\n"
+            f"Сообщай о проблемах: /feedback",
+            reply_markup=markup,
+            parse_mode="Markdown"
+        )
+        self.db.log_command(uid, 'start', round((time.time() - start_time) * 1000, 2))
