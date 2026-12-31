@@ -179,3 +179,63 @@ class IndyBot:
             parse_mode="Markdown"
         )
         self.db.set_state(m.from_user.id, "waiting_ticket")
+
+    # ===== БЕТА-КОМАНДЫ =====
+
+    def cmd_test(self, m: Message):
+        if m.from_user.id not in self.admin_ids:
+            return
+        stats = self.db.get_stats()
+        uptime = str(datetime.now() - self.start_time).split('.')[0]
+        try:
+            webhook = self.bot.get_webhook_info()
+            wh_status = f"✅ {webhook.url}" if webhook.url else "❌ Не установлен"
+        except Exception:
+            wh_status = "❌ Ошибка"
+        text = f"""
+🧪 **Тестовая панель BETA**
+
+👤 Пользователей: {stats['users']}
+📝 Команд: {stats['commands']}
+⏱️ Среднее время: {stats['avg_duration']}мс
+⏰ Аптайм: {uptime}
+🌐 Вебхук: {wh_status}
+📦 Версия: v3.0.0
+"""
+        self.bot.send_message(m.chat.id, text, parse_mode="Markdown")
+
+    def cmd_debug(self, m: Message):
+        if m.from_user.id not in self.admin_ids:
+            return
+        text = f"""
+🐛 **Отладка**
+
+Python: {sys.version}
+Пилоты: {len(DRIVERS)}
+Победители: {len(WINNERS)}
+БД: {self.db.path}
+Токен: {'✅' if TOKEN else '❌'}
+Groq: {'✅' if GROQ_API_KEY else '❌'}
+"""
+        self.bot.send_message(m.chat.id, text, parse_mode="Markdown")
+
+    def cmd_health(self, m: Message):
+        try:
+            self.bot.get_me()
+            status = "✅ Жив"
+        except Exception:
+            status = "❌ Мёртв"
+        uptime = str(datetime.now() - self.start_time).split('.')[0]
+        self.bot.send_message(
+            m.chat.id,
+            f"❤️ **Health Check**\n\nБот: {status}\nАптайм: {uptime}",
+            parse_mode="Markdown"
+        )
+
+    def cmd_feedback(self, m: Message):
+        self.bot.send_message(
+            m.chat.id,
+            "📝 **Сообщить о баге**\n\nОпиши проблему одним сообщением.",
+            parse_mode="Markdown"
+        )
+        self.db.set_state(m.from_user.id, "waiting_feedback")
