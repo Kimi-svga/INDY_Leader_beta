@@ -18,15 +18,15 @@ class TestBetaLogger:
         assert len(logger.logger.handlers) >= 3
 
     def test_color_scheme(self):
-        assert 'DEBUG' in BetaLogger.COLORS
-        assert 'INFO' in BetaLogger.COLORS
-        assert 'ERROR' in BetaLogger.COLORS
-        assert 'RESET' in BetaLogger.COLORS
+        assert "DEBUG" in BetaLogger.COLORS
+        assert "INFO" in BetaLogger.COLORS
+        assert "ERROR" in BetaLogger.COLORS
+        assert "RESET" in BetaLogger.COLORS
 
     def test_emoji_scheme(self):
-        assert 'DEBUG' in BetaLogger.EMOJIS
-        assert 'INFO' in BetaLogger.EMOJIS
-        assert 'ERROR' in BetaLogger.EMOJIS
+        assert "DEBUG" in BetaLogger.EMOJIS
+        assert "INFO" in BetaLogger.EMOJIS
+        assert "ERROR" in BetaLogger.EMOJIS
 
     def test_success_method(self, caplog):
         logger = BetaLogger("test_success")

@@ -18,7 +18,7 @@ class Translator:
         self.translator = GoogleTranslator()
         log.success("✅ Переводчик Google инициализирован")
 
-    def translate(self, text: str, dest: str = 'ru') -> str:
+    def translate(self, text: str, dest: str = "ru") -> str:
         if not text:
             return text
         try:
@@ -44,20 +44,20 @@ class NicoAI:
             start = time.time()
             resp = requests.post(
                 "https://api.groq.com/openai/v1/chat/completions",
-                headers={
-                    "Authorization": f"Bearer {self.api_key}",
-                    "Content-Type": "application/json"
-                },
+                headers={"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"},
                 json={
                     "model": "llama-3.3-70b-versatile",
                     "messages": [
-                        {"role": "system", "content": "Ты — Нико, эксперт по IndyCar. Отвечай на русском, дерзко и по делу."},
-                        {"role": "user", "content": question}
+                        {
+                            "role": "system",
+                            "content": "Ты — Нико, эксперт по IndyCar. Отвечай на русском, дерзко и по делу.",
+                        },
+                        {"role": "user", "content": question},
                     ],
                     "temperature": 0.7,
-                    "max_tokens": 500
+                    "max_tokens": 500,
                 },
-                timeout=30
+                timeout=30,
             )
             duration = round((time.time() - start) * 1000, 2)
             if resp.status_code == 200:
@@ -72,9 +72,9 @@ class NicoAI:
 
 class NewsParser:
     SOURCES = {
-        'espn': 'https://site.api.espn.com/apis/site/v2/sports/racing/irl/news',
-        'therace': 'https://www.the-race.com/category/indycar/rss',
-        'motorsport': 'https://www.motorsport.com/indycar/rss/',
+        "espn": "https://site.api.espn.com/apis/site/v2/sports/racing/irl/news",
+        "therace": "https://www.the-race.com/category/indycar/rss",
+        "motorsport": "https://www.motorsport.com/indycar/rss/",
     }
 
     def __init__(self):
@@ -85,31 +85,35 @@ class NewsParser:
         start = time.time()
         all_news = []
         for name, url in self.SOURCES.items():
-            if name == 'espn':
+            if name == "espn":
                 continue
             try:
                 feed = feedparser.parse(url)
                 for entry in feed.entries[:3]:
-                    all_news.append({
-                        'title': entry.get('title', ''),
-                        'summary': entry.get('summary', '')[:300],
-                        'link': entry.get('link', '#'),
-                        'source': name
-                    })
+                    all_news.append(
+                        {
+                            "title": entry.get("title", ""),
+                            "summary": entry.get("summary", "")[:300],
+                            "link": entry.get("link", "#"),
+                            "source": name,
+                        }
+                    )
             except Exception as e:
                 log.warning(f"RSS ошибка {name}: {e}")
 
         try:
             async with aiohttp.ClientSession() as session:
-                async with session.get(self.SOURCES['espn'], timeout=10) as resp:
+                async with session.get(self.SOURCES["espn"], timeout=10) as resp:
                     data = await resp.json()
-                    for article in data.get('articles', [])[:3]:
-                        all_news.append({
-                            'title': article.get('headline', ''),
-                            'summary': article.get('description', '')[:300],
-                            'link': article.get('links', {}).get('web', {}).get('href', '#'),
-                            'source': 'espn'
-                        })
+                    for article in data.get("articles", [])[:3]:
+                        all_news.append(
+                            {
+                                "title": article.get("headline", ""),
+                                "summary": article.get("description", "")[:300],
+                                "link": article.get("links", {}).get("web", {}).get("href", "#"),
+                                "source": "espn",
+                            }
+                        )
         except Exception as e:
             log.warning(f"ESPN ошибка: {e}")
 
@@ -129,12 +133,14 @@ class NewsParser:
         translated = []
         for article in articles:
             try:
-                translated.append({
-                    'title': self.translator.translate(article['title']),
-                    'summary': self.translator.translate(article['summary']),
-                    'link': article['link'],
-                    'source': article['source']
-                })
+                translated.append(
+                    {
+                        "title": self.translator.translate(article["title"]),
+                        "summary": self.translator.translate(article["summary"]),
+                        "link": article["link"],
+                        "source": article["source"],
+                    }
+                )
             except Exception as e:
                 log.warning(f"Ошибка перевода: {e}")
                 translated.append(article)
@@ -150,11 +156,13 @@ class StandingsFetcher:
             resp = requests.get(url, timeout=10)
             data = resp.json()
             top5 = []
-            for entry in data.get('standings', [{}])[0].get('entries', [])[:5]:
-                top5.append({
-                    'name': entry.get('athlete', {}).get('displayName', 'Неизвестно'),
-                    'points': entry.get('points', 0)
-                })
+            for entry in data.get("standings", [{}])[0].get("entries", [])[:5]:
+                top5.append(
+                    {
+                        "name": entry.get("athlete", {}).get("displayName", "Неизвестно"),
+                        "points": entry.get("points", 0),
+                    }
+                )
             duration = round((time.time() - start) * 1000, 2)
             log.debug(f"🏆 Топ-5 загружен за {duration}мс")
             return top5
@@ -163,7 +171,7 @@ class StandingsFetcher:
             return []
 
 
-SCHEDULE_CACHE = {'data': None, 'timestamp': None}
+SCHEDULE_CACHE = {"data": None, "timestamp": None}
 
 FALLBACK_SCHEDULE = [
     {"date": "08.03", "label": "Grand Prix of St. Petersburg"},
@@ -180,36 +188,33 @@ FALLBACK_SCHEDULE = [
 
 
 def get_schedule() -> list:
-    if SCHEDULE_CACHE['data'] and SCHEDULE_CACHE['timestamp']:
-        age = (datetime.now() - SCHEDULE_CACHE['timestamp']).seconds
+    if SCHEDULE_CACHE["data"] and SCHEDULE_CACHE["timestamp"]:
+        age = (datetime.now() - SCHEDULE_CACHE["timestamp"]).seconds
         if age < 3600:
             log.debug(f"📅 Расписание из кеша ({age//60}мин)")
-            return SCHEDULE_CACHE['data']
+            return SCHEDULE_CACHE["data"]
 
     try:
         start = time.time()
         url = "https://site.api.espn.com/apis/site/v2/sports/racing/irl/scoreboard?seasontype=2&level=3"
         resp = requests.get(url, timeout=10)
         data = resp.json()
-        calendar = data.get('leagues', [{}])[0].get('calendar', [])
+        calendar = data.get("leagues", [{}])[0].get("calendar", [])
         now = datetime.now(timezone.utc)
         future = []
         for event in calendar:
-            start_date = event.get('startDate', '')
+            start_date = event.get("startDate", "")
             if not start_date:
                 continue
             try:
-                date = datetime.fromisoformat(start_date.replace('Z', '+00:00'))
+                date = datetime.fromisoformat(start_date.replace("Z", "+00:00"))
                 if date > now:
-                    future.append({
-                        'label': event.get('label', 'Неизвестная гонка'),
-                        'date': date.strftime('%d.%m.%Y')
-                    })
+                    future.append({"label": event.get("label", "Неизвестная гонка"), "date": date.strftime("%d.%m.%Y")})
             except (ValueError, TypeError):
                 continue
         if future:
-            SCHEDULE_CACHE['data'] = future[:10]
-            SCHEDULE_CACHE['timestamp'] = datetime.now()
+            SCHEDULE_CACHE["data"] = future[:10]
+            SCHEDULE_CACHE["timestamp"] = datetime.now()
             duration = round((time.time() - start) * 1000, 2)
             log.debug(f"📅 Расписание обновлено за {duration}мс, {len(future)} гонок")
             return future[:10]
