@@ -239,3 +239,54 @@ Groq: {'✅' if GROQ_API_KEY else '❌'}
             parse_mode="Markdown"
         )
         self.db.set_state(m.from_user.id, "waiting_feedback")
+
+    # ============ CALLBACKS ============
+
+    def _handle_callback(self, call: CallbackQuery):
+        self.bot.answer_callback_query(call.id)
+        data = call.data
+        uid = call.from_user.id
+        chat_id = call.message.chat.id
+        msg_id = call.message.message_id
+
+        log.debug(f"📌 Callback: {data} от {uid}")
+
+        if data == "level_novice":
+            self.db.set_user_level(uid, 'novice')
+            self._delete_and_send(chat_id, msg_id, "🟢 **Режим: Новичок**", self._main_menu(uid))
+            return
+
+        if data == "level_pro":
+            self.db.set_user_level(uid, 'pro')
+            self._delete_and_send(chat_id, msg_id, "🔴 **Режим: Продвинутый**", self._main_menu(uid))
+            return
+
+        if data == "switch_level":
+            self.cmd_switch(call.message)
+            return
+
+        if data == "menu":
+            self._delete_and_send(chat_id, msg_id, "🏁 **Главное меню**", self._main_menu(uid))
+            return
+
+        if data.startswith("admin_"):
+            if uid not in self.admin_ids:
+                return
+            self._handle_admin(call)
+            return
+
+        if data == "drivers_list":
+            self._delete_and_send(chat_id, msg_id, "🏎️ **Выбери пилота**", self._drivers_menu())
+            return
+
+        if data == "driver_random":
+            code, driver = random.choice(list(DRIVERS.items()))
+            self._delete_and_send_driver(chat_id, msg_id, driver)
+            return
+
+        if data.startswith("driver_"):
+            code = data.replace("driver_", "")
+            driver = DRIVERS.get(code)
+            if driver:
+                self._delete_and_send_driver(chat_id, msg_id, driver)
+            return
