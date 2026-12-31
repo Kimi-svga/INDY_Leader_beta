@@ -547,3 +547,46 @@ Groq: {'✅' if GROQ_API_KEY else '❌'}
             return
 
         self.bot.send_message(m.chat.id, "Используй кнопки меню 👇", reply_markup=self._main_menu(uid))
+
+    # ============ АДМИН-ОБРАБОТЧИК ============
+
+    def _handle_admin(self, call: CallbackQuery):
+        chat_id = call.message.chat.id
+        msg_id = call.message.message_id
+        log.debug(f"🔐 Админ-действие: {call.data} от {call.from_user.id}")
+
+        if call.data == "admin_stats":
+            stats = self.db.get_stats()
+            commands = self.db.get_command_stats()
+            text = f"📊 **Статистика**\n\n👤 {stats['users']} пользователей\n📝 {stats['commands']} команд\n⏱️ {stats['avg_duration']}мс\n\n**Топ-5:**\n"
+            for cmd, count in commands[:5]:
+                text += f"• {cmd} — {count}\n"
+            self._delete_and_send(chat_id, msg_id, text, self._admin_back())
+            return
+
+        if call.data == "admin_users":
+            users = self.db.get_all_users()
+            text = f"👥 **Все пользователи ({len(users)})**\n\n" + "\n".join([f"• `{u}`" for u in users[-10:]])
+            self._delete_and_send(chat_id, msg_id, text, self._admin_back())
+            return
+
+        if call.data == "admin_commands":
+            commands = self.db.get_command_stats()
+            text = "📈 **Команды**\n\n" + "\n".join([f"• {c} — {cnt}" for c, cnt in commands[:10]])
+            self._delete_and_send(chat_id, msg_id, text, self._admin_back())
+            return
+
+        if call.data == "admin_tickets":
+            tickets = self.db.get_open_tickets()
+            text = "🎫 **Заявки**\n\n" + "\n".join([f"#{t[0]} | {t[3]} | {t[4][:16]}" for t in tickets[:10]]) if tickets else "Нет заявок"
+            self._delete_and_send(chat_id, msg_id, text, self._admin_back())
+            return
+
+        if call.data == "admin_feedback":
+            feedback = self.db.get_feedback(20)
+            text = "📝 **Фидбек**\n\n" + "\n".join([f"#{f[0]} | {f[1]} | {f[3][:16]}\n{f[2][:100]}" for f in feedback[:10]]) if feedback else "Нет фидбека"
+            self._delete_and_send(chat_id, msg_id, text, self._admin_back())
+            return
+
+    def _admin_back(self) -> IKM:
+        return IKM().add(IKB("🔙 Назад", callback_data="admin_panel"))
