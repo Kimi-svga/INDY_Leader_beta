@@ -114,3 +114,68 @@ class IndyBot:
             parse_mode="Markdown"
         )
         self.db.log_command(uid, 'start', round((time.time() - start_time) * 1000, 2))
+
+    def cmd_help(self, m: Message):
+        self.bot.send_message(
+            m.chat.id,
+            "🤖 **INDY Leader Beta — справка**\n\n"
+            "/start — главное меню\n"
+            "/switch — сменить уровень\n"
+            "/admin — админка\n"
+            "/ticket — заявка в ТП\n\n"
+            "🐛 **Бета-команды:**\n"
+            "/test — тестовая панель\n"
+            "/debug — отладка\n"
+            "/health — статус\n"
+            "/feedback — сообщить о баге",
+            parse_mode="Markdown"
+        )
+
+    def cmd_switch(self, m: Message):
+        uid = m.from_user.id
+        cur = self.db.get_user_level(uid)
+        cur_name = '🟢 Новичок' if cur == 'novice' else '🔴 Продвинутый'
+        markup = IKM(row_width=2)
+        markup.add(
+            IKB("🟢 Новичок", callback_data="level_novice"),
+            IKB("🔴 Продвинутый", callback_data="level_pro")
+        )
+        markup.add(IKB("🔙 Назад", callback_data="menu"))
+        self.bot.send_message(
+            m.chat.id,
+            f"⚙️ **Смена уровня**\n\nТекущий: **{cur_name}**",
+            reply_markup=markup,
+            parse_mode="Markdown"
+        )
+
+    def cmd_admin(self, m: Message):
+        if m.from_user.id not in self.admin_ids:
+            self.bot.reply_to(m, "⛔ Нет доступа")
+            return
+        markup = IKM(row_width=2)
+        markup.add(
+            IKB("📊 Статистика", callback_data="admin_stats"),
+            IKB("👥 Пользователи", callback_data="admin_users")
+        )
+        markup.add(
+            IKB("📈 Команды", callback_data="admin_commands"),
+            IKB("🎫 Заявки", callback_data="admin_tickets")
+        )
+        markup.add(
+            IKB("📝 Фидбек", callback_data="admin_feedback"),
+            IKB("🔙 Выйти", callback_data="menu")
+        )
+        self.bot.send_message(
+            m.chat.id,
+            "🔐 **Админ-панель (BETA)**",
+            reply_markup=markup,
+            parse_mode="Markdown"
+        )
+
+    def cmd_ticket(self, m: Message):
+        self.bot.send_message(
+            m.chat.id,
+            "🎫 **Техподдержка**\n\nОпиши проблему:",
+            parse_mode="Markdown"
+        )
+        self.db.set_state(m.from_user.id, "waiting_ticket")
