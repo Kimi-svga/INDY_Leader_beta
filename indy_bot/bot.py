@@ -381,3 +381,79 @@ Groq: {'✅' if GROQ_API_KEY else '❌'}
             except Exception:
                 pass
         self.bot.send_message(chat_id, text, parse_mode="Markdown", reply_markup=markup)
+
+    def _drivers_menu(self) -> IKM:
+        markup = IKM(row_width=2)
+        teams = {}
+        for code, d in DRIVERS.items():
+            if d['team'] not in teams:
+                teams[d['team']] = []
+            teams[d['team']].append((code, d))
+        for team, drivers in sorted(teams.items())[:8]:
+            markup.add(IKB(f"━━ {team} ━━", callback_data="noop"))
+            row = []
+            for code, d in drivers[:4]:
+                row.append(IKB(f"{d['name'].split()[-1]} #{d['number']}", callback_data=f"driver_{code}"))
+                if len(row) == 2:
+                    markup.add(*row)
+                    row = []
+            if row:
+                markup.add(*row)
+        markup.add(IKB("🔙 Назад", callback_data="menu"))
+        return markup
+
+    def _indy500_back(self) -> IKM:
+        return IKM().add(IKB("🔙 Назад", callback_data="indy500_menu"))
+
+    def _main_menu(self, uid: int) -> IKM:
+        level = self.db.get_user_level(uid)
+        return self._menu_pro() if level == 'pro' else self._menu_novice()
+
+    def _menu_novice(self) -> IKM:
+        markup = IKM(row_width=2)
+        markup.add(
+            IKB("📖 Гайд", callback_data="guide_intro"),
+            IKB("🏁 Календарь", callback_data="schedule_top")
+        )
+        markup.add(
+            IKB("🏎️ Пилоты", callback_data="drivers_list"),
+            IKB("🎲 Случайный", callback_data="driver_random")
+        )
+        markup.add(
+            IKB("🏆 Indy 500", callback_data="indy500_menu"),
+            IKB("📰 Новости", callback_data="news")
+        )
+        markup.add(
+            IKB("🧠 Нико", callback_data="ask_nico"),
+            IKB("🐛 Сообщить о баге", callback_data="feedback")
+        )
+        markup.add(
+            IKB("❤️ Поддержать", callback_data="donate"),
+            IKB("ℹ️ О проекте", callback_data="about")
+        )
+        markup.add(IKB("🔄 Сменить уровень", callback_data="switch_level"))
+        return markup
+
+    def _menu_pro(self) -> IKM:
+        markup = IKM(row_width=2)
+        markup.add(
+            IKB("🏁 Календарь", callback_data="schedule_top"),
+            IKB("🏎️ Пилоты", callback_data="drivers_list")
+        )
+        markup.add(
+            IKB("🎲 Случайный", callback_data="driver_random"),
+            IKB("🏆 Indy 500", callback_data="indy500_menu")
+        )
+        markup.add(
+            IKB("📰 Новости", callback_data="news"),
+            IKB("🧠 Нико", callback_data="ask_nico")
+        )
+        markup.add(
+            IKB("🐛 Сообщить о баге", callback_data="feedback"),
+            IKB("❤️ Поддержать", callback_data="donate")
+        )
+        markup.add(
+            IKB("ℹ️ О проекте", callback_data="about"),
+            IKB("🔄 Сменить уровень", callback_data="switch_level")
+        )
+        return markup
