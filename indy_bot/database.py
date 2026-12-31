@@ -78,3 +78,51 @@ class Database:
 
     def _connect(self):
         return sqlite3.connect(self.path)
+
+    def add_user(self, uid: int, username: str, first_name: str):
+        conn = self._connect()
+        c = conn.cursor()
+        now = datetime.now().isoformat()
+
+        c.execute('SELECT user_id FROM users WHERE user_id = ?', (uid,))
+        if c.fetchone():
+            c.execute('''
+                UPDATE users SET username=?, first_name=?, last_seen=?, total_commands=total_commands+1
+                WHERE user_id=?
+            ''', (username, first_name, now, uid))
+        else:
+            c.execute('''
+                INSERT INTO users (user_id, username, first_name, first_seen, last_seen, total_commands)
+                VALUES (?, ?, ?, ?, ?, 1)
+            ''', (uid, username, first_name, now, now))
+
+        conn.commit()
+        conn.close()
+        log.debug(f"👤 Пользователь {uid} добавлен/обновлён")
+
+    def log_command(self, uid: int, cmd: str, duration: int = 0, error: str = None):
+        conn = self._connect()
+        c = conn.cursor()
+        c.execute('''
+            INSERT INTO stats (command, user_id, timestamp, duration, error)
+            VALUES (?, ?, ?, ?, ?)
+        ''', (cmd, uid, datetime.now().isoformat(), duration, error))
+        conn.commit()
+        conn.close()
+        log.debug(f"📝 Команда {cmd} от {uid} за {duration}мс")
+
+    def get_user_level(self, uid: int) -> str:
+        conn = self._connect()
+        c = conn.cursor()
+        c.execute('SELECT level FROM users WHERE user_id = ?', (uid,))
+        row = c.fetchone()
+        conn.close()
+        return row[0] if row else 'novice'
+
+    def set_user_level(self, uid: int, level: str):
+        conn = self._connect()
+        c = conn.cursor()
+        c.execute('UPDATE users SET level = ? WHERE user_id = ?', (level, uid))
+        conn.commit()
+        conn.close()
+        log.event(f"🔄 Уровень {uid} → {level}")
