@@ -126,3 +126,53 @@ class Database:
         conn.commit()
         conn.close()
         log.event(f"🔄 Уровень {uid} → {level}")
+
+    def get_all_users(self) -> list:
+        conn = self._connect()
+        c = conn.cursor()
+        c.execute('SELECT user_id FROM users')
+        result = [row[0] for row in c.fetchall()]
+        conn.close()
+        return result
+
+    def get_active_users(self, days: int = 7) -> list:
+        cutoff = (datetime.now() - timedelta(days=days)).isoformat()
+        conn = self._connect()
+        c = conn.cursor()
+        c.execute('''
+            SELECT DISTINCT user_id FROM stats
+            WHERE timestamp > ?
+            GROUP BY user_id
+            HAVING COUNT(*) > 1
+        ''', (cutoff,))
+        result = [row[0] for row in c.fetchall()]
+        conn.close()
+        return result
+
+    def get_stats(self) -> Dict:
+        conn = self._connect()
+        c = conn.cursor()
+        c.execute('SELECT COUNT(*) FROM users')
+        users = c.fetchone()[0]
+        c.execute('SELECT COUNT(*) FROM stats')
+        commands = c.fetchone()[0]
+        c.execute('SELECT AVG(duration) FROM stats WHERE duration > 0')
+        avg = c.fetchone()[0] or 0
+        conn.close()
+        return {'users': users, 'commands': commands, 'avg_duration': round(avg, 2)}
+
+    def get_command_stats(self) -> list:
+        conn = self._connect()
+        c = conn.cursor()
+        c.execute('SELECT command, COUNT(*) FROM stats GROUP BY command ORDER BY COUNT(*) DESC')
+        result = c.fetchall()
+        conn.close()
+        return result
+
+    def get_users_list(self) -> list:
+        conn = self._connect()
+        c = conn.cursor()
+        c.execute('SELECT user_id, username, first_name, level, total_commands, last_seen FROM users ORDER BY last_seen DESC')
+        result = c.fetchall()
+        conn.close()
+        return result
