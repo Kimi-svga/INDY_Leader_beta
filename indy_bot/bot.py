@@ -39,3 +39,33 @@ def find_driver(query: str) -> Optional[Dict]:
             if query == part or query in part:
                 return driver
     return None
+
+
+class IndyBot:
+    def __init__(self, token: str):
+        log.debug("🏗️ Создание бота...")
+        self.bot = telebot.TeleBot(token, threaded=False)
+        self.db = Database()
+        self.ai = NicoAI()
+        self.news_parser = NewsParser()
+        self.admin_ids = ADMIN_IDS
+        self.start_time = datetime.now()
+        log.success("✅ Бот инициализирован")
+
+        self._register_handlers()
+        log.success("✅ Все хендлеры зарегистрированы")
+
+    def _register_handlers(self):
+        self.bot.message_handler(commands=['start'])(self.cmd_start)
+        self.bot.message_handler(commands=['help'])(self.cmd_help)
+        self.bot.message_handler(commands=['switch'])(self.cmd_switch)
+        self.bot.message_handler(commands=['admin'])(self.cmd_admin)
+        self.bot.message_handler(commands=['ticket'])(self.cmd_ticket)
+
+        self.bot.message_handler(commands=['test'])(self.cmd_test)
+        self.bot.message_handler(commands=['debug'])(self.cmd_debug)
+        self.bot.message_handler(commands=['health'])(self.cmd_health)
+        self.bot.message_handler(commands=['feedback'])(self.cmd_feedback)
+
+        self.bot.callback_query_handler(func=lambda c: True)(self._handle_callback)
+        self.bot.message_handler(func=lambda m: True)(self._handle_text)
