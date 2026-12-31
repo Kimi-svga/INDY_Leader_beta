@@ -68,3 +68,74 @@ class NicoAI:
         except Exception as e:
             log.error(f"AI error: {e}")
             return f"⚠️ Ошибка: {e}"
+
+
+class NewsParser:
+    SOURCES = {
+        'espn': 'https://site.api.espn.com/apis/site/v2/sports/racing/irl/news',
+        'therace': 'https://www.the-race.com/category/indycar/rss',
+        'motorsport': 'https://www.motorsport.com/indycar/rss/',
+    }
+
+    def __init__(self):
+        self.translator = Translator()
+        log.debug("📰 Парсер новостей инициализирован")
+
+    async def fetch_all(self) -> list:
+        start = time.time()
+        all_news = []
+        for name, url in self.SOURCES.items():
+            if name == 'espn':
+                continue
+            try:
+                feed = feedparser.parse(url)
+                for entry in feed.entries[:3]:
+                    all_news.append({
+                        'title': entry.get('title', ''),
+                        'summary': entry.get('summary', '')[:300],
+                        'link': entry.get('link', '#'),
+                        'source': name
+                    })
+            except Exception as e:
+                log.warning(f"RSS ошибка {name}: {e}")
+
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.get(self.SOURCES['espn'], timeout=10) as resp:
+                    data = await resp.json()
+                    for article in data.get('articles', [])[:3]:
+                        all_news.append({
+                            'title': article.get('headline', ''),
+                            'summary': article.get('description', '')[:300],
+                            'link': article.get('links', {}).get('web', {}).get('href', '#'),
+                            'source': 'espn'
+                        })
+        except Exception as e:
+            log.warning(f"ESPN ошибка: {e}")
+
+        duration = round((time.time() - start) * 1000, 2)
+        log.debug(f"📰 Новости собраны за {duration}мс, {len(all_news)} статей")
+        return all_news
+
+    def fetch_sync(self) -> list:
+        try:
+            loop = asyncio.get_event_loop()
+        except RuntimeError:
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
+        return loop.run_until_complete(self.fetch_all())
+
+    def translate_news(self, articles: list) -> list:
+        translated = []
+        for article in articles:
+            try:
+                translated.append({
+                    'title': self.translator.translate(article['title']),
+                    'summary': self.translator.translate(article['summary']),
+                    'link': article['link'],
+                    'source': article['source']
+                })
+            except Exception as e:
+                log.warning(f"Ошибка перевода: {e}")
+                translated.append(article)
+        return translated
