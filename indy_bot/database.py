@@ -202,3 +202,36 @@ class Database:
         result = c.fetchall()
         conn.close()
         return result
+
+    def create_ticket(self, uid: int, issue: str, contact: str) -> int:
+        conn = self._connect()
+        c = conn.cursor()
+        c.execute('''
+            INSERT INTO tickets (user_id, issue, contact, created_at)
+            VALUES (?, ?, ?, ?)
+        ''', (uid, issue, contact, datetime.now().isoformat()))
+        conn.commit()
+        ticket_id = c.lastrowid
+        conn.close()
+        log.event(f"🎫 Заявка #{ticket_id} от {uid}")
+        return ticket_id
+
+    def get_open_tickets(self) -> list:
+        conn = self._connect()
+        c = conn.cursor()
+        c.execute('''
+            SELECT id, user_id, issue, contact, created_at
+            FROM tickets WHERE status = 'open'
+            ORDER BY created_at DESC
+        ''')
+        result = c.fetchall()
+        conn.close()
+        return result
+
+    def close_ticket(self, ticket_id: int):
+        conn = self._connect()
+        c = conn.cursor()
+        c.execute("UPDATE tickets SET status = 'closed' WHERE id = ?", (ticket_id,))
+        conn.commit()
+        conn.close()
+        log.event(f"🎫 Заявка #{ticket_id} закрыта")
