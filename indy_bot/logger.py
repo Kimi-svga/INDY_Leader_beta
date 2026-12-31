@@ -70,3 +70,46 @@ class BetaLogger:
             '%(asctime)s - %(message)s'
         ))
         self.logger.addHandler(event_handler)
+
+    def _formatter(self):
+        class ColoredFormatter(logging.Formatter):
+            def format(self, record):
+                color = BetaLogger.COLORS.get(record.levelname, '')
+                emoji = BetaLogger.EMOJIS.get(record.levelname, '📌')
+                reset = BetaLogger.COLORS['RESET']
+                time_str = datetime.fromtimestamp(record.created).strftime('%Y-%m-%d %H:%M:%S')
+                ms = f"{(record.created % 1) * 1000:.0f}".zfill(3)
+                return (
+                    f"{color}{time_str}.{ms} "
+                    f"{emoji} {record.levelname.ljust(8)} "
+                    f"{record.module}:{record.funcName}:{record.lineno} "
+                    f"{record.getMessage()}{reset}"
+                )
+        return ColoredFormatter()
+
+    def debug(self, msg, *args, **kwargs):
+        self.logger.debug(msg, *args, **kwargs)
+
+    def info(self, msg, *args, **kwargs):
+        self.logger.info(msg, *args, **kwargs)
+
+    def warning(self, msg, *args, **kwargs):
+        self.logger.warning(msg, *args, **kwargs)
+
+    def error(self, msg, *args, **kwargs):
+        self.logger.error(msg, *args, **kwargs)
+
+    def critical(self, msg, *args, **kwargs):
+        self.logger.critical(msg, *args, **kwargs)
+
+    def success(self, msg, *args, **kwargs):
+        self.logger.info(f"✅ {msg}", *args, **kwargs)
+
+    def event(self, msg, *args, **kwargs):
+        self.logger.info(f"📌 {msg}", *args, **kwargs)
+
+    def exception(self, msg, *args, **kwargs):
+        self.logger.exception(msg, *args, **kwargs)
+
+
+log = BetaLogger("indy_beta")
