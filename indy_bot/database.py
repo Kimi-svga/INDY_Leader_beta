@@ -235,3 +235,25 @@ class Database:
         conn.commit()
         conn.close()
         log.event(f"🎫 Заявка #{ticket_id} закрыта")
+
+    def add_feedback(self, uid: int, message: str):
+        conn = self._connect()
+        c = conn.cursor()
+        c.execute('''
+            INSERT INTO beta_feedback (user_id, message, timestamp)
+            VALUES (?, ?, ?)
+        ''', (uid, message, datetime.now().isoformat()))
+        conn.commit()
+        conn.close()
+        log.event(f"📝 Фидбек от {uid}")
+
+    def get_feedback(self, limit: int = 50) -> list:
+        conn = self._connect()
+        c = conn.cursor()
+        c.execute('''
+            SELECT id, user_id, message, timestamp, resolved
+            FROM beta_feedback ORDER BY timestamp DESC LIMIT ?
+        ''', (limit,))
+        result = c.fetchall()
+        conn.close()
+        return result
